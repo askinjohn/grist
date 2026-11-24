@@ -78,6 +78,19 @@ in Quern. Calendar access can be enabled in Quern’s Today page or Settings.
 
 Then open **Quern** from `~/Applications/Quern.app`, Spotlight, or the Dock.
 
+For optional local speaker labels, open **Settings → Workflow → Final transcript**,
+choose **FluidAudio · speaker labels (preview)**. Settings shows **Models downloaded**
+when the files are present; otherwise select **Download models**.
+First use downloads the models; audio is processed locally after Stop. Labels are
+anonymous and may be wrong. Live captions still use Whisper, and failed native
+transcription falls back to Whisper. Existing meetings can be processed through
+**Audio → Retry transcription from saved audio**, which replaces their transcript.
+The native backend is a preview; better accuracy than Whisper has not been established.
+
+The isolated [audio benchmark](Tools/AudioBenchmark/README.md) documents the initial
+comparison and its limits. Model downloads, recordings, and private results stay
+outside Git.
+
 | Output | Where |
 |--------|--------|
 | App | `./Quern.app` and `~/Applications/Quern.app` |

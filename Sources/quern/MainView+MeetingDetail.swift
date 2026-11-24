@@ -365,14 +365,21 @@ extension MainView {
 
                 ScrollViewReader { proxy in
                     ScrollView {
-                        Text(liveText.isEmpty
-                             ? "Listening…"
+                        VStack(alignment: .leading, spacing: 12) {
+                            if !liveTranscription.lastError.isEmpty {
+                                Text(liveTranscription.lastError)
+                                    .font(.callout)
+                                    .foregroundStyle(.orange)
+                            }
+                            Text(liveText.isEmpty
+                             ? (liveTranscription.lastError.isEmpty ? "Listening…" : "")
                              : liveText)
                             .font(.body)
                             .foregroundStyle(liveText.isEmpty ? .secondary : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
-                            .padding(20)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(20)
                             .id("live-tail")
                     }
                     .onChange(of: liveText) { _, _ in

@@ -101,6 +101,10 @@ struct GeneralSettingsView: View {
     @AppStorage("autoEnhance") private var autoEnhance = true
     @AppStorage("autoExtractTasks") private var autoExtractTasks = true
     @AppStorage("liveTranscriptionEnabled") private var liveTranscriptionEnabled = true
+    @AppStorage("finalTranscriptEngine") private var finalTranscriptEngine = "whisper"
+    @State private var preparingSpeechModels = false
+    @State private var speechModelsDownloaded = false
+    @State private var speechModelStatus = ""
     @AppStorage("meetingDetectEnabled") private var meetingDetectEnabled = true
     @AppStorage("meetingDetectMode") private var meetingDetectMode = "prompt"
     @AppStorage("meetingDetectZoom") private var meetingDetectZoom = true
@@ -143,6 +147,37 @@ struct GeneralSettingsView: View {
                 }
 
                 // Section 1: Workflow
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker("Final transcript", selection: $finalTranscriptEngine) {
+                        Text("Whisper").tag("whisper")
+                        Text("FluidAudio · speaker labels (preview)").tag("fluidAudio")
+                    }
+                    if finalTranscriptEngine == "fluidAudio" {
+                        Text("Runs locally after Stop. Live captions use Whisper.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        if speechModelsDownloaded {
+                            Label("Models downloaded", systemImage: "checkmark.circle.fill")
+                                .font(.caption).foregroundStyle(.green)
+                        } else {
+                            Button(preparingSpeechModels ? "Preparing models…" : "Download models") {
+                                preparingSpeechModels = true
+                                speechModelStatus = ""
+                                Task {
+                                    defer { preparingSpeechModels = false }
+                                    do {
+                                        try await NativeSpeechBackend.shared.prepare()
+                                        speechModelsDownloaded = await NativeSpeechBackend.shared.modelsDownloaded()
+                                    } catch { speechModelStatus = error.localizedDescription }
+                                }
+                            }.disabled(preparingSpeechModels)
+                        }
+                        if !speechModelStatus.isEmpty { Text(speechModelStatus).font(.caption).textSelection(.enabled) }
+                    }
+                }
+                .task(id: finalTranscriptEngine) {
+                    speechModelsDownloaded = await NativeSpeechBackend.shared.modelsDownloaded()
+                }
+
                 VStack(alignment: .leading, spacing: 12) {
                     Text("After recording")
                         .font(.system(size: 13, weight: .bold, design: .rounded))

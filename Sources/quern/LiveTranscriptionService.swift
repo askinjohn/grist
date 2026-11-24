@@ -1,7 +1,7 @@
 import Foundation
 
 /// Rolling live transcription while a meeting is recording.
-/// Periodically slices recent mic audio, runs whisper.cpp on the chunk, and appends text.
+/// Writes completed PCM snapshots, runs whisper.cpp, and appends text.
 @MainActor
 final class LiveTranscriptionService: ObservableObject {
     static let shared = LiveTranscriptionService()
@@ -22,7 +22,8 @@ final class LiveTranscriptionService: ObservableObject {
     private var timer: Timer?
     private var nextStart: Double = 0
     private var busy = false
-    private var consecutiveExtractionFailures = 0
+    private var generation = UUID()
+    private var lastWindowAt = ProcessInfo.processInfo.systemUptime
     private var silentChunkCount = 0
     private let transcriber = WhisperTranscriber.shared
 
@@ -30,7 +31,11 @@ final class LiveTranscriptionService: ObservableObject {
 
     func start(meetingId: String) {
         stop()
+        liveText = ""
+        lastError = ""
+        RecordingStatus.shared.setLiveTranscript("")
         guard UserDefaults.standard.object(forKey: "liveTranscriptionEnabled") as? Bool ?? true else {
+            lastError = "Live transcription is turned off. Transcription will run after recording stops."
             QuernLog.log("[LiveTranscript] disabled in settings")
             return
         }
@@ -41,13 +46,10 @@ final class LiveTranscriptionService: ObservableObject {
         }
 
         self.meetingId = meetingId
-        liveText = ""
-        lastError = ""
         nextStart = 0
-        consecutiveExtractionFailures = 0
+        lastWindowAt = ProcessInfo.processInfo.systemUptime
         silentChunkCount = 0
         isRunning = true
-        RecordingStatus.shared.setLiveTranscript("")
 
         // First chunk after enough audio has been captured
         timer = Timer.scheduledTimer(withTimeInterval: intervalSeconds, repeats: true) { [weak self] _ in
@@ -59,6 +61,7 @@ final class LiveTranscriptionService: ObservableObject {
     }
 
     func stop() {
+        generation = UUID()
         timer?.invalidate()
         timer = nil
         isRunning = false
@@ -76,47 +79,43 @@ final class LiveTranscriptionService: ObservableObject {
 
     private func tick() async {
         guard isRunning, !busy, let meetingId else { return }
+        let run = generation
         busy = true
         isProcessingChunk = true
         defer {
-            busy = false
-            isProcessingChunk = false
+            if generation == run {
+                busy = false
+                isProcessingChunk = false
+            }
         }
 
         let folder = AudioRecorder.shared.getMeetingFolder(meetingId: meetingId)
-        let micURL = folder.appendingPathComponent("mic.m4a")
-        let systemURL = folder.appendingPathComponent("system.wav")
-
-        let sources = [micURL, systemURL].filter { FileManager.default.fileExists(atPath: $0.path) }
-        guard !sources.isEmpty else {
-            lastError = "Waiting for audio…"
-            return
+        let audio = AudioRecorder.shared.liveAudio
+        if let error = audio.lastError {
+            lastError = error
         }
-
-        let start = max(0, nextStart - overlapSeconds)
-        let chunkURL = folder.appendingPathComponent("live-chunk.wav")
-
-        let didExtract = await transcriber.extractChunkWAV(
-            from: sources,
-            startSeconds: start,
-            durationSeconds: windowSeconds,
-            to: chunkURL
-        )
-        let recognizedText = didExtract
-            ? await transcriber.transcribeChunk(wavURL: chunkURL, preferFastModel: true)
-            : nil
-        try? FileManager.default.removeItem(at: chunkURL)
-        guard didExtract else {
-            consecutiveExtractionFailures += 1
-            lastError = "Live transcript is waiting for audio…"
-            if consecutiveExtractionFailures == 1 || consecutiveExtractionFailures.isMultiple(of: 15) {
-                QuernLog.log("[LiveTranscript] audio chunk extraction failed (attempt \(consecutiveExtractionFailures))")
+        guard let window = audio.window(startSeconds: nextStart, durationSeconds: windowSeconds) else {
+            if lastError.isEmpty, ProcessInfo.processInfo.systemUptime - lastWindowAt > 15 {
+                lastError = "Live audio is unavailable. Final transcription will run after recording stops."
             }
             return
         }
-
-        consecutiveExtractionFailures = 0
-        lastError = ""
+        lastWindowAt = ProcessInfo.processInfo.systemUptime
+        // Unique paths isolate an old in-flight recognizer from a newly started session.
+        let chunkURL = folder.appendingPathComponent("live-\(UUID().uuidString).wav")
+        defer { try? FileManager.default.removeItem(at: chunkURL) }
+        let recognizedText: String?
+        do {
+            try window.writeWAV(to: chunkURL)
+            recognizedText = try await transcriber.transcribeChunk(wavURL: chunkURL, preferFastModel: true)
+        } catch {
+            guard generation == run else { return }
+            lastError = "Live transcription failed: \(error.localizedDescription). Audio is still being saved."
+            QuernLog.log("[LiveTranscript] chunk failed: \(error.localizedDescription)")
+            return
+        }
+        guard generation == run, isRunning else { return }
+        lastError = audio.lastError ?? ""
         if let recognizedText {
             silentChunkCount = 0
             appendDeduped(recognizedText)
@@ -128,8 +127,7 @@ final class LiveTranscriptionService: ObservableObject {
             }
         }
         // Silence is a valid chunk: move forward so later speech is reached.
-        nextStart = start + windowSeconds - overlapSeconds
-        if nextStart < 0 { nextStart = 0 }
+        nextStart = max(window.start + 0.1, window.end - overlapSeconds)
     }
 
     private func appendDeduped(_ incoming: String) {

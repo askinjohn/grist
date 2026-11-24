@@ -7,6 +7,11 @@ settings:
     MACOSX_DEPLOYMENT_TARGET: 15.0
     ARCHS: arm64
     CODE_SIGNING_ALLOWED: NO
+packages:
+  FluidAudio:
+    url: https://github.com/FluidInference/FluidAudio.git
+    exactVersion: 0.18.4
+    traits: [Diarizer]
 targets:
   Quern:
     type: application
@@ -22,6 +27,7 @@ targets:
         CODE_SIGN_ENTITLEMENTS: Widget/Quern.entitlements
         PRODUCT_NAME: Quern
     dependencies:
+      - package: FluidAudio
       - target: QuernTodayWidget
         embed: true
   QuernTodayWidget:
