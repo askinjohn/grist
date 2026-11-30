@@ -204,12 +204,7 @@ class WhisperTranscriber: @unchecked Sendable {
         let text = try String(contentsOf: txtURL, encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        // Filter whisper hallucinations on silence
-        let lowered = text.lowercased()
-        if lowered == "you" || lowered == "thank you." || lowered == "thanks for watching." {
-            return nil
-        }
-        return text
+        return LiveTranscriptText.speechOnly(text)
     }
 
     /// Extract a mono 16 kHz WAV window from a (possibly still-growing) recording file.

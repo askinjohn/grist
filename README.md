@@ -106,6 +106,59 @@ Chat and Ask everything. Quern reports an error if the selected endpoint rejects
 tool calls and no evidence is available; when passages are already found, it
 falls back to an evidence-only answer without tools.
 
+### Architecture
+
+Quern is one native SwiftUI application with feature files, a SQLite library,
+and local services. There is no separate backend required for the Mac app.
+
+| Responsibility | Owner |
+| --- | --- |
+| Selection, navigation, and sheet presentation | `MainView` and its feature extensions |
+| Recording lifecycle and saving the final transcript | `RecordingSession` |
+| Microphone and system audio capture | `AudioRecorder` |
+| Bounded live audio, scheduling, and text reconciliation | `LiveAudioBuffer`, `LiveTranscriptionService`, `LiveTranscriptText` |
+| Final speech recognition and speaker labels | `WhisperTranscriber`, `NativeSpeechBackend` |
+| Saved notes, tasks, conversations, and search data | `Database` and its feature extensions |
+| Summary, chat, and integration workflows | `OllamaClient`, `NotesAgent`, and the integration services |
+| Shared item rows, metadata, and sheets | Small SwiftUI views next to their feature |
+
+Recording has four states: **idle → preparing → recording → transcribing → idle**.
+The session owns the meeting ID and clock, so changing the selected note or
+recreating a window cannot redirect a recording. The menu bar observes a status
+projection; it does not manage a second capture session. Quitting waits for the
+active session to finish saving.
+
+```mermaid
+flowchart LR
+    UI[Window and menu bar] --> Session[RecordingSession]
+    Session --> Capture[AudioRecorder]
+    Capture --> Buffer[LiveAudioBuffer]
+    Buffer --> Live[LiveTranscriptionService]
+    Live --> UI
+    Session --> Final[Final transcription]
+    Final --> DB[(SQLite library)]
+    Session --> DB
+```
+
+Live transcription reads completed PCM snapshots from a bounded memory buffer,
+never the unfinished recording files. A short polling interval checks audio
+timestamps; the audio window determines progress. Overlapping text is reconciled
+in a pure helper and recognizable noise annotations are removed. The live draft
+is saved alongside the recording for recovery and diagnosis. A failed final pass
+preserves existing text, and late results cannot restore a deleted library item.
+
+`RecordingSession` accepts three narrow dependencies for capture, final speech,
+and live speech. Its tests use an in-memory database and fake hardware. Library
+grouping, URL parsing, and overlap handling are pure functions with separate
+tests. Existing AI and import orchestration remains in the corresponding feature
+extensions rather than introducing an application-wide framework.
+
+For isolated visual development, Debug builds support `QUERN_PREVIEW_DIRECTORY`
+with an absolute directory path. This creates a small synthetic library, skips
+meeting detection and startup model calls, and does not publish widget data.
+`python3 Scripts/build_preview.py` packages a separate **Quern Preview** app with
+that setting. Production builds ignore the preview environment setting.
+
 The packaged app does **not** include Ollama models. Run `./setup.sh` (or use the in-app setup checklist) for a full AI setup.
 
 ### First launch permissions

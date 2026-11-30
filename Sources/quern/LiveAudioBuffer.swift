@@ -37,6 +37,7 @@ final class LiveAudioBuffer: @unchecked Sendable {
     private var captureError: String?
 
     var lastError: String? { lock.withLock { captureError } }
+    var latestSeconds: Double { lock.withLock { Double(latestEnd) / Self.sampleRate } }
 
     func reportFailure(_ message: String) {
         lock.withLock { captureError = message }

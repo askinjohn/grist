@@ -1,6 +1,4 @@
 import SwiftUI
-import AppKit
-import AVFoundation
 
 struct SummarySpeechBar: View {
     let text: String
@@ -8,41 +6,19 @@ struct SummarySpeechBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: "speaker.wave.2.fill")
-                .foregroundStyle(.purple)
-            Text("Listen")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+            Button {
+                if speech.isSpeaking { speech.stop() }
+                else { speech.speak(text) }
+            } label: {
+                Label(speech.isSpeaking ? "Stop reading" : "Listen", systemImage: speech.isSpeaking ? "stop.fill" : "speaker.wave.2")
+            }
+            .buttonStyle(.borderless).controlSize(.small)
+            .help("Read the summary aloud")
             if !speech.status.isEmpty {
-                Text(speech.status)
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-                    .lineLimit(1)
+                Text(speech.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            if speech.isSpeaking {
-                Button {
-                    speech.stop()
-                } label: {
-                    Label("Stop", systemImage: "stop.fill")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .tint(.red)
-            } else {
-                Button {
-                    speech.speak(text)
-                } label: {
-                    Label("Read summary", systemImage: "play.fill")
-                }
-                .buttonStyle(.borderedProminent)
-                .tint(.purple)
-                .controlSize(.small)
-                .help("Read with macOS system voice (pick Enhanced voices in Settings → Integrations)")
-            }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
-        .background(Color.purple.opacity(0.06))
+        .padding(.horizontal, 24).padding(.vertical, 8)
     }
 }

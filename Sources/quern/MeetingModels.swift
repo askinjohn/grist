@@ -49,12 +49,6 @@ struct Meeting: Identifiable, Codable, Hashable {
     }
 }
 
-struct MeetingGroup: Identifiable {
-    var id: String { name }
-    let name: String
-    let meetings: [Meeting]
-}
-
 /// What the user is creating from the Create sheet.
 enum CreateKind: String, CaseIterable, Identifiable, Hashable {
     case meeting

@@ -13,11 +13,14 @@ extension MainView {
             HStack(spacing: 12) {
                 Picker("", selection: $selectedTab) {
                     Text("Write").tag("notes")
-                    Text("AI Summary").tag("summary")
+                    Text("Summary").tag("summary")
+                    if !(selectedMeeting?.transcript.isEmpty ?? true) || selectedMeeting?.id == recordingMeetingId {
+                        Text("Transcript").tag("transcript")
+                    }
                     Text("Chat").tag("chat")
                 }
                 .pickerStyle(.segmented)
-                .frame(width: 280)
+                .frame(maxWidth: 340)
 
                 Spacer()
 
@@ -42,11 +45,14 @@ extension MainView {
                     VStack(spacing: 0) {
                         summarySpeechBar(text: summary)
                         MarkdownView.summary(summary)
+                            .frame(maxWidth: 860)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 } else {
                     noteEmptyAIState
                 }
+            } else if selectedTab == "transcript" {
+                liveOrSavedTranscriptView
             } else if selectedTab == "chat", let m = selectedMeeting {
                 if let sel = selectionChat {
                     ChatView(
@@ -66,7 +72,7 @@ extension MainView {
         }
         .background(Color(NSColor.windowBackgroundColor))
         .onAppear {
-            if selectedTab == "transcript" || (selectedTab == "summary" && (selectedMeeting?.summary.isEmpty ?? true)) {
+            if (selectedTab == "transcript" && (selectedMeeting?.transcript.isEmpty ?? true) && selectedMeeting?.id != recordingMeetingId) || (selectedTab == "summary" && (selectedMeeting?.summary.isEmpty ?? true)) {
                 selectedTab = "notes"
             }
         }
@@ -108,11 +114,12 @@ extension MainView {
 
             Divider()
 
-            if noteShowPreview {
-                noteReadingView
-            } else {
-                noteEditingView
+            Group {
+                if noteShowPreview { noteReadingView }
+                else { noteEditingView }
             }
+            .frame(maxWidth: 900)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Color(NSColor.textBackgroundColor))
     }
@@ -359,65 +366,7 @@ extension MainView {
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    @ViewBuilder
-    var noteAIControls: some View {
-        HStack(spacing: 8) {
-            Button {
-                showingSettingsSheet = true
-            } label: {
-                Label("AI models", systemImage: "cpu")
-            }
-            .help("Choose models by job in Settings")
-
-            Button {
-                openImportSheet(appendToCurrent: true)
-            } label: {
-                Label("Add URL", systemImage: "link.badge.plus")
-            }
-            .help("Fetch a page or YouTube captions into this note")
-            .disabled(isImportingUrl || selectedMeeting == nil)
-
-            Button {
-                attachFilesToCurrentNote()
-            } label: {
-                Label(isAttachingFiles ? "Attaching…" : "Attach file", systemImage: "doc.badge.plus")
-            }
-            .help("Append .md, .txt, or .pdf text into this note for AI")
-            .disabled(isAttachingFiles || selectedMeeting == nil)
-
-            Button {
-                let title = selectedMeeting?.title ?? "Note"
-                startSelectionChat(text: noteSelectedText, title: title)
-            } label: {
-                Label("Chat selection", systemImage: "text.quote")
-            }
-            .help("Select text in Write, then chat only about that selection")
-            .disabled(noteSelectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .tint(.purple)
-
-            Button {
-                generateAutoTitle(force: true)
-            } label: {
-                Label("Title", systemImage: "textformat")
-            }
-            .help("Generate title from note body")
-            .disabled(noteBodyEmpty)
-
-            Button {
-                extractTasksFromCurrent()
-            } label: {
-                Label(isExtractingTasks ? "Tasks…" : "Tasks", systemImage: "checklist")
-            }
-            .help("Extract action items into Tasks")
-            .disabled(isExtractingTasks || noteBodyEmpty)
-
-            enhanceToolbarButton(
-                title: isEnhancing ? "Working…" : "Enhance",
-                disabled: isEnhancing || noteBodyEmpty,
-                help: "AI summary + title from what you wrote"
-            )
-        }
-    }
+    var noteAIControls: some View { aiConfigControls }
 
     var noteBodyEmpty: Bool {
         let t = selectedMeeting?.manualNotes.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -432,8 +381,8 @@ extension MainView {
         VStack(spacing: 18) {
             QuernEmptyState(
                 systemImage: "sparkles.rectangle.stack",
-                title: "No AI summary yet",
-                message: "Write in the Write tab, then tap Enhance for a structured summary and auto-title.",
+                title: "No summary yet",
+                message: "Add notes, then choose Summarize.",
                 tint: .blue
             )
             Button {
@@ -447,42 +396,8 @@ extension MainView {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    @ViewBuilder
-    func noteMetadataBar(for m: Meeting) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                metaChip(icon: "note.text", text: "Note")
-                metaChip(icon: "calendar", text: m.formattedCreated)
-                if let folder = m.groupName, !folder.isEmpty {
-                    metaChip(icon: "folder.fill", text: folder)
-                } else {
-                    metaChip(icon: "tray", text: "Unfiled")
-                }
-                let words = m.manualNotes.split { $0.isWhitespace || $0.isNewline }.filter { !$0.isEmpty }.count
-                if words > 0 {
-                    metaChip(icon: "text.alignleft", text: "\(words) words")
-                }
-                if extractSourceURLs(from: m.manualNotes).contains(where: { isYouTubeLink($0) }) {
-                    metaChip(icon: "play.rectangle.fill", text: "YouTube")
-                }
-                if m.isPlaceholderTitle && !noteBodyEmpty {
-                    Button {
-                        generateAutoTitle(force: true)
-                    } label: {
-                        Label("Auto-title", systemImage: "sparkles")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.blue.opacity(0.12))
-                            .foregroundStyle(.blue)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 8)
-        }
-        .background(Color.blue.opacity(0.04))
+    func noteMetadataBar(for meeting: Meeting) -> some View {
+        ItemMetadataView(meeting: meeting)
+            .padding(.horizontal, 24).padding(.vertical, 10)
     }
 }
