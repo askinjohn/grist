@@ -18,7 +18,7 @@ extension MainView {
                     Button("Record meeting", systemImage: "record.circle") { openCreateSheet(kind: .meeting) }
                     Button("Import links", systemImage: "link") { openCreateSheet(kind: .article) }
                 } label: { Image(systemName: "chevron.down") }
-                .menuStyle(.borderlessButton).fixedSize()
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
                 .accessibilityLabel("More ways to create")
             }
             .controlSize(.large)
@@ -38,7 +38,7 @@ extension MainView {
                         libraryFilterRow(filter)
                     }
                 } header: {
-                    Text("Library")
+                    Text("Library").foregroundStyle(.secondary)
                 }
 
                 // FOLDERS — accordion (always visible when browsing items, including Unfiled,
@@ -56,7 +56,7 @@ extension MainView {
                         }
                     } header: {
                         HStack {
-                            Text("Folders")
+                            Text("Folders").foregroundStyle(.secondary)
                             Spacer()
                             Button {
                                 newFolderName = ""

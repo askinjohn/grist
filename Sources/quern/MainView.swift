@@ -151,6 +151,23 @@ struct MainView: View {
             || isExtractingTasks || isExportingTasks || isFolderSummarizing || isImportingSuggestedYouTube
     }
 
+    init(previewScreen: PreviewLibrary.Screen? = nil) {
+        guard PreviewLibrary.isEnabled, let screen = previewScreen else { return }
+        let database = Database.shared
+        _meetings = State(initialValue: database.fetchActiveMeetings())
+        _folders = State(initialValue: database.fetchFolders())
+        _tasks = State(initialValue: database.fetchTasks(includeDone: true))
+        _libraryFilter = State(initialValue: screen == .today ? .today : .all)
+        if screen == .meeting || screen == .transcript {
+            _selectedMeeting = State(initialValue: database.getMeeting(id: "preview-planning"))
+            _selectedTab = State(initialValue: screen == .transcript ? "transcript" : "summary")
+        } else if screen == .note {
+            _selectedMeeting = State(initialValue: database.getMeeting(id: "preview-note"))
+            _selectedTab = State(initialValue: "notes")
+            _noteShowPreview = State(initialValue: true)
+        }
+    }
+
     // MARK: - Body
 
     var body: some View {

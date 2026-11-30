@@ -561,7 +561,7 @@ extension MainView {
                 }
                 .disabled(isOrganizing || itemsNeedingOrganize.isEmpty)
             } label: { Image(systemName: "ellipsis.circle") }
-            .menuStyle(.borderlessButton).fixedSize()
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Library actions")
             Button { showingSettingsSheet = true } label: {
                 Image(systemName: "gearshape").foregroundStyle(.secondary)
@@ -597,6 +597,7 @@ extension MainView {
                     .frame(width: 16)
                     .foregroundStyle(selected ? (filter == .askEverything || filter == .tasks ? .purple : Color.accentColor) : .secondary)
                 Text(filter.label)
+                    .foregroundStyle(.primary)
                     .font(.callout.weight(selected ? .semibold : .regular))
                 Spacer()
                 if filter != .askEverything {

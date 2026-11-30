@@ -159,6 +159,21 @@ meeting detection and startup model calls, and does not publish widget data.
 `python3 Scripts/build_preview.py` packages a separate **Quern Preview** app with
 that setting. Production builds ignore the preview environment setting.
 
+Native content-layout snapshots can also be rendered without controlling the
+desktop. They use synthetic data at 900 × 640 and 1280 × 800 in light and dark
+appearance:
+
+```bash
+QUERN_RENDER_PREVIEWS=1 \
+QUERN_PREVIEW_DIRECTORY="$PWD/.build/snapshot-library" \
+QUERN_SNAPSHOT_DIRECTORY="$PWD/.build/previews" \
+swift test --filter WorkspaceSnapshotTests
+```
+
+This checks static layouts; it does not replace an interactive recording test.
+Active-window sidebar contrast also needs interactive review; offscreen captures
+do not fully reproduce AppKit's window activation appearance.
+
 The packaged app does **not** include Ollama models. Run `./setup.sh` (or use the in-app setup checklist) for a full AI setup.
 
 ### First launch permissions

@@ -145,6 +145,7 @@ extension MainView {
                     .foregroundStyle(isFocused || isDropTarget || expandedFolders.contains(name) ? Color.accentColor : .secondary)
                     .frame(width: 16)
                 Text(name)
+                    .foregroundStyle(.primary)
                     .font(.callout.weight(isFocused || expandedFolders.contains(name) ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer()

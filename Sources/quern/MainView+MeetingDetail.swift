@@ -163,7 +163,7 @@ extension MainView {
                 Divider()
                 Button("AI settings…", systemImage: "cpu") { showingSettingsSheet = true }
             } label: { Image(systemName: "slider.horizontal.3") }
-            .menuStyle(.borderlessButton).fixedSize()
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .accessibilityLabel("Summary options").help("Summary options")
             enhanceToolbarButton(
                 title: isEnhancing ? "Summarizing…" : "Summarize",

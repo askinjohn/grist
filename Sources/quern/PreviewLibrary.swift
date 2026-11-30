@@ -2,6 +2,7 @@ import Foundation
 
 /// Opt-in development library. It never copies or opens the user's production library.
 enum PreviewLibrary {
+    enum Screen { case today, library, meeting, note, transcript }
     static var directory: URL? {
         // A separately packaged preview must fail closed even if Launch Services drops its environment.
         if Bundle.main.bundleIdentifier == "com.quern.preview" {

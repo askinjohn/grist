@@ -12,7 +12,7 @@ extension MainView {
             // Compact note chrome
             HStack(spacing: 12) {
                 Picker("", selection: $selectedTab) {
-                    Text("Write").tag("notes")
+                    Text("Notes").tag("notes")
                     Text("Summary").tag("summary")
                     if !(selectedMeeting?.transcript.isEmpty ?? true) || selectedMeeting?.id == recordingMeetingId {
                         Text("Transcript").tag("transcript")
@@ -87,9 +87,9 @@ extension MainView {
         VStack(spacing: 0) {
             // Slim format bar
             HStack(spacing: 10) {
-                MarkdownFormatToolbar(pendingFormat: $noteFormatCommand)
+                if !noteShowPreview { MarkdownFormatToolbar(pendingFormat: $noteFormatCommand) }
                 Spacer(minLength: 8)
-                if !noteSelectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                if !noteShowPreview, !noteSelectedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     Button {
                         startSelectionChat(text: noteSelectedText, title: selectedMeeting?.title ?? "Note")
                     } label: {
@@ -124,52 +124,38 @@ extension MainView {
         .background(Color(NSColor.textBackgroundColor))
     }
 
-    /// Full-width reading layout — title + body span the whole detail pane.
     @ViewBuilder
     var noteReadingView: some View {
-        GeometryReader { geo in
-            VStack(alignment: .leading, spacing: 0) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(selectedMeeting?.title.isEmpty == false ? (selectedMeeting?.title ?? "") : "Untitled")
-                        .font(.system(size: 28, weight: .bold, design: .default))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .textSelection(.enabled)
-                        .multilineTextAlignment(.leading)
-
-                    if let m = selectedMeeting {
-                        let links = extractSourceURLs(from: m.manualNotes)
-                        if !links.isEmpty {
-                            VStack(alignment: .leading, spacing: 8) {
-                                ForEach(links, id: \.self) { link in
-                                    noteSourceCard(urlString: link, isYouTube: isYouTubeLink(link))
-                                }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text(selectedMeeting?.title.isEmpty == false ? (selectedMeeting?.title ?? "") : "Untitled")
+                    .font(.system(size: 28, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .textSelection(.enabled)
+                if let meeting = selectedMeeting {
+                    let links = extractSourceURLs(from: meeting.manualNotes)
+                    if !links.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(links, id: \.self) { link in
+                                noteSourceCard(urlString: link, isYouTube: isYouTubeLink(link))
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 16)
-                .padding(.bottom, 12)
-                .frame(width: geo.size.width, alignment: .leading)
-
-                Divider()
-
-                if let body = selectedMeeting?.manualNotes, !body.isEmpty {
-                    let display = stripSourceHeader(from: body)
-                    MarkdownView(markdown: display, bodyFontSize: 16, contentPadding: 24)
-                        .frame(width: geo.size.width, height: max(200, geo.size.height - 160), alignment: .topLeading)
-                } else {
-                    Text("Nothing to preview")
-                        .foregroundStyle(.secondary)
-                        .padding(24)
-                        .frame(width: geo.size.width, alignment: .topLeading)
-                }
             }
-            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+            .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
+            Divider()
+            if let meeting = selectedMeeting, !meeting.manualNotes.isEmpty {
+                let body = NotePresentation.readingBody(stripSourceHeader(from: meeting.manualNotes), title: meeting.title)
+                MarkdownView(markdown: body, bodyFontSize: 16, contentPadding: 24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                Text("Nothing to preview").foregroundStyle(.secondary).padding(24)
+                Spacer()
+            }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Color(NSColor.textBackgroundColor))
     }
 
