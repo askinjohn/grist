@@ -8,6 +8,15 @@ extension MainView {
 
     @ViewBuilder
     var noteDetailView: some View {
+        if let meeting = selectedMeeting {
+            contextualChatLayout(for: meeting) { noteDetailContent }
+        } else {
+            noteDetailContent
+        }
+    }
+
+    @ViewBuilder
+    var noteDetailContent: some View {
         VStack(spacing: 0) {
             // Compact note chrome
             HStack(spacing: 12) {
@@ -23,6 +32,14 @@ extension MainView {
                 .frame(maxWidth: 340)
 
                 Spacer()
+
+                Button { showsContextualChat.toggle() } label: {
+                    Image(systemName: showsContextualChat ? "sidebar.right" : "sparkles")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Ask this note")
+                .accessibilityLabel(showsContextualChat ? "Close note chat" : "Ask this note")
 
                 if selectedTab == "summary" || selectedTab == "notes" {
                     noteAIControls
@@ -383,7 +400,10 @@ extension MainView {
     }
 
     func noteMetadataBar(for meeting: Meeting) -> some View {
-        ItemMetadataView(meeting: meeting)
-            .padding(.horizontal, 24).padding(.vertical, 10)
+        VStack(alignment: .leading, spacing: 8) {
+            ItemMetadataView(meeting: meeting)
+            MeetingAudioPlayer(meetingID: meeting.id)
+        }
+        .padding(.horizontal, 24).padding(.vertical, 10)
     }
 }

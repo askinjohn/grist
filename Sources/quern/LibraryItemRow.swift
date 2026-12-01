@@ -22,9 +22,6 @@ struct LibraryItemRow: View {
                 }
                 .font(.caption).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 12)
-            Text(Date(timeIntervalSince1970: item.timestamp), format: .dateTime.hour().minute())
-                .font(.caption).foregroundStyle(.tertiary).padding(.top, 3)
         }
         .padding(.vertical, 7)
         .contentShape(Rectangle())
