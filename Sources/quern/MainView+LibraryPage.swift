@@ -151,6 +151,7 @@ extension MainView {
                                 in: RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
+            .listRowSeparator(.hidden)
             .draggable(item.id)
             .contextMenu {
                 Menu("Move to folder") {
