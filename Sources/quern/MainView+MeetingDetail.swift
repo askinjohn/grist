@@ -18,6 +18,11 @@ extension MainView {
     @ViewBuilder
     var meetingDetailContent: some View {
         VStack(spacing: 0) {
+            if let m = selectedMeeting {
+                metadataBar(for: m)
+            }
+            Divider()
+
             HStack(spacing: 12) {
                 Picker("", selection: $selectedTab) {
                     Text("Summary").tag("summary")
@@ -43,10 +48,6 @@ extension MainView {
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
             .background(.bar)
-
-            if let m = selectedMeeting {
-                metadataBar(for: m)
-            }
 
             Divider()
 
@@ -212,8 +213,8 @@ extension MainView {
                 VStack(spacing: 0) {
                     summarySpeechBar(text: summary)
                     MarkdownView.summary(summary)
-                        .frame(maxWidth: 860)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: 860, alignment: .topLeading)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
             } else {
                 aiEmptyState(
@@ -249,7 +250,6 @@ extension MainView {
     @ViewBuilder
     var liveOrSavedTranscriptView: some View {
         let saved = selectedMeeting?.transcript ?? ""
-        let liveText = liveTranscription.liveText
         let isActiveItem = selectedMeeting?.id == recordingMeetingId
         let showLive = isActiveItem && (isRecording || (isTranscribing && !recordingSession.isRetrying))
 
@@ -274,8 +274,8 @@ extension MainView {
                     .background(Color.purple.opacity(0.08))
                 }
                 MarkdownView(markdown: saved)
-                    .frame(maxWidth: 860)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: 860, alignment: .topLeading)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         } else {
             aiEmptyState(
