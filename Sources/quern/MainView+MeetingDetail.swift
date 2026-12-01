@@ -9,7 +9,7 @@ extension MainView {
     @ViewBuilder
     var meetingDetailView: some View {
         if let meeting = selectedMeeting {
-            contextualChatLayout(for: meeting) { meetingDetailContent }
+            contextualChatLayout(for: meeting, content: meetingDetailContent)
         } else {
             meetingDetailContent
         }
