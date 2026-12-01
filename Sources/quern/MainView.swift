@@ -91,6 +91,7 @@ struct MainView: View {
 
     // UI
     @State var selectedTab = "summary"
+    @State var showsContextualChat = false
     @State var columnVisibility = NavigationSplitViewVisibility.all
     @State var suggestedGroup: String? = nil
     @State var isSuggestingGroup = false
@@ -158,9 +159,10 @@ struct MainView: View {
         _folders = State(initialValue: database.fetchFolders())
         _tasks = State(initialValue: database.fetchTasks(includeDone: true))
         _libraryFilter = State(initialValue: screen == .today ? .today : .all)
-        if screen == .meeting || screen == .transcript {
+        if screen == .meeting || screen == .meetingChat || screen == .transcript {
             _selectedMeeting = State(initialValue: database.getMeeting(id: "preview-planning"))
             _selectedTab = State(initialValue: screen == .transcript ? "transcript" : "summary")
+            _showsContextualChat = State(initialValue: screen == .meetingChat)
         } else if screen == .note {
             _selectedMeeting = State(initialValue: database.getMeeting(id: "preview-note"))
             _selectedTab = State(initialValue: "notes")
@@ -174,11 +176,14 @@ struct MainView: View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebarContent
                 .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
+        } content: {
+            itemListColumn
+                .navigationSplitViewColumnWidth(min: 230, ideal: 285, max: 360)
         } detail: {
             if selectedMeeting != nil {
                 detailContent
             } else if isSearching {
-                libraryBrowserView
+                ContentUnavailableView("Select an item", systemImage: "text.page")
             } else if libraryFilter == .today && focusedFolder == nil {
                 todayDetailView
             } else if libraryFilter == .tasks && focusedFolder == nil {
@@ -186,7 +191,7 @@ struct MainView: View {
             } else if libraryFilter == .askEverything && focusedFolder == nil {
                 globalChatDetail
             } else {
-                libraryBrowserView
+                ContentUnavailableView("Select an item", systemImage: "text.page")
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -209,7 +214,7 @@ struct MainView: View {
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
             if !hasRunningBackgroundWork { statusMessage = "" }
         }
-        .frame(minWidth: 860, minHeight: 560)
+        .frame(minWidth: 1000, minHeight: 620)
         .navigationTitle("")
         .toolbar { toolbarContent }
         .sheet(item: $createSheetRequest) { request in

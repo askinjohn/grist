@@ -8,6 +8,15 @@ extension MainView {
 
     @ViewBuilder
     var meetingDetailView: some View {
+        if let meeting = selectedMeeting {
+            contextualChatLayout(for: meeting) { meetingDetailContent }
+        } else {
+            meetingDetailContent
+        }
+    }
+
+    @ViewBuilder
+    var meetingDetailContent: some View {
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Picker("", selection: $selectedTab) {
@@ -20,6 +29,14 @@ extension MainView {
                 .frame(width: 320)
 
                 Spacer()
+
+                Button { showsContextualChat.toggle() } label: {
+                    Image(systemName: showsContextualChat ? "sidebar.right" : "sparkles")
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .help("Ask this meeting")
+                .accessibilityLabel(showsContextualChat ? "Close meeting chat" : "Ask this meeting")
 
                 if selectedTab == "summary", !isRecording { aiConfigControls }
             }
@@ -132,6 +149,7 @@ extension MainView {
             .font(.system(size: 26, weight: .semibold)).textFieldStyle(.plain)
             .accessibilityLabel("Meeting title")
             ItemMetadataView(meeting: meeting)
+            MeetingAudioPlayer(meetingID: meeting.id)
         }
         .padding(.horizontal, 24).padding(.vertical, 18)
     }

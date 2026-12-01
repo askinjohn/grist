@@ -15,11 +15,12 @@ struct WorkspaceSnapshotTests {
         PreviewLibrary.seedIfNeeded()
         for (name, screen, width, height, dark) in [
             ("today-standard", PreviewLibrary.Screen.today, 1280.0, 800.0, false),
-            ("today-compact-dark", .today, 900, 640, true),
+            ("meeting-chat-standard", .meetingChat, 1440, 900, false),
+            ("today-compact-dark", .today, 1100, 700, true),
             ("library-standard", .library, 1280, 800, false),
             ("meeting-standard", .meeting, 1280, 800, false),
-            ("meeting-compact-dark", .meeting, 900, 640, true),
-            ("note-compact", .note, 900, 640, false),
+            ("meeting-compact-dark", .meeting, 1100, 700, true),
+            ("note-compact", .note, 1100, 700, false),
             ("transcript-standard-dark", .transcript, 1280, 800, true)
         ] {
             let view = MainView(previewScreen: screen)

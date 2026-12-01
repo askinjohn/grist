@@ -113,14 +113,19 @@ and local services. There is no separate backend required for the Mac app.
 
 | Responsibility | Owner |
 | --- | --- |
-| Selection, navigation, and sheet presentation | `MainView` and its feature extensions |
+| Navigation, persistent item selection, and sheet presentation | `MainView` and its feature extensions |
 | Recording lifecycle and saving the final transcript | `RecordingSession` |
 | Microphone and system audio capture | `AudioRecorder` |
 | Bounded live audio, scheduling, and text reconciliation | `LiveAudioBuffer`, `LiveTranscriptionService`, `LiveTranscriptText` |
 | Final speech recognition and speaker labels | `WhisperTranscriber`, `NativeSpeechBackend` |
+| Archived audio playback, seeking, and file-derived waveform | `MeetingAudioPlayer` |
 | Saved notes, tasks, conversations, and search data | `Database` and its feature extensions |
 | Summary, chat, and integration workflows | `OllamaClient`, `NotesAgent`, and the integration services |
 | Shared item rows, metadata, and sheets | Small SwiftUI views next to their feature |
+
+The workspace keeps library navigation, the filtered item list, and the open note
+or meeting in separate native columns. Item chat can open beside the document on
+wide windows and uses the same saved conversation history as the Chat tab.
 
 Recording has four states: **idle → preparing → recording → transcribing → idle**.
 The session owns the meeting ID and clock, so changing the selected note or

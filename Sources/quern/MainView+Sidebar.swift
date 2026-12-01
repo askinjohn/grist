@@ -9,17 +9,20 @@ extension MainView {
     @ViewBuilder
     var sidebarContent: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
+            VStack(spacing: 8) {
                 Button { openCreateSheet(kind: .note) } label: {
                     Label("New note", systemImage: "square.and.pencil").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
-                Menu {
-                    Button("Record meeting", systemImage: "record.circle") { openCreateSheet(kind: .meeting) }
+                Button { openCreateSheet(kind: .meeting) } label: {
+                    Label("Record", systemImage: "record.circle.fill").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                .tint(.red)
+                Menu("Import", systemImage: "link") {
                     Button("Import links", systemImage: "link") { openCreateSheet(kind: .article) }
-                } label: { Image(systemName: "chevron.down") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("More ways to create")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .controlSize(.large)
             .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
@@ -79,12 +82,6 @@ extension MainView {
             // list whenever its structural scope changes so it cannot keep that state.
             .id(sidebarListContentIdentity)
             .listStyle(.sidebar)
-            .searchable(text: $searchText, placement: .sidebar, prompt: "Search notes & meetings")
-            .onSubmit(of: .search) {
-                if let first = filteredMeetings.first {
-                    openSearchResult(first)
-                }
-            }
         }
         .navigationTitle("Quern")
         .safeAreaInset(edge: .bottom) {

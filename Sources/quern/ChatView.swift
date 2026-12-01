@@ -32,6 +32,7 @@ struct ChatView: View {
     let scope: ChatScope
     let selectedModel: String
     let customModelName: String
+    var showsItemScope = true
     var onExitSelection: (() -> Void)? = nil
 
     @State private var chatHistory: [ChatMessage] = []

@@ -4,6 +4,49 @@ import UniformTypeIdentifiers
 import AVFoundation
 
 extension MainView {
+    func contextualChatLayout<Content: View>(for meeting: Meeting, @ViewBuilder content: @escaping () -> Content) -> some View {
+        GeometryReader { geometry in
+            if showsContextualChat && geometry.size.width >= 760 {
+                HStack(spacing: 0) {
+                    content().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Divider()
+                    contextualChatColumn(for: meeting).frame(width: 320)
+                }
+            } else if showsContextualChat {
+                contextualChatColumn(for: meeting)
+            } else {
+                content()
+            }
+        }
+    }
+
+    func contextualChatColumn(for meeting: Meeting) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Label("Ask this \(meeting.kindLabel.lowercased())", systemImage: "sparkles")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Configured: \(AIConfigManager.shared.resolve(role: .chat).backend.type.label)")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button { showsContextualChat = false } label: {
+                    Image(systemName: "xmark").foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close chat")
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 11)
+            .background(.bar)
+            Divider()
+            ChatView(scope: .item(meeting), selectedModel: AIConfigManager.shared.modelName(for: .chat),
+                     customModelName: "", showsItemScope: false)
+                .id("context-chat-\(meeting.id)")
+        }
+        .background(.background)
+    }
+
     // MARK: - Detail
 
     @ViewBuilder
@@ -151,21 +194,6 @@ extension MainView {
 
     @ToolbarContentBuilder
     var detailToolbar: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            Button {
-                selectedMeeting = nil
-                selectedTask = nil
-                transcriptEvidenceQuery = nil
-            } label: {
-                Label("Back to list", systemImage: "chevron.left")
-            }
-            .help("Return to the current list")
-        }
-
-        ToolbarItem(placement: .principal) {
-            Text(selectedMeeting?.title ?? "").font(.headline).lineLimit(1)
-        }
-
         // Export & Record / Note actions
         ToolbarItemGroup(placement: .primaryAction) {
             if let m = selectedMeeting {

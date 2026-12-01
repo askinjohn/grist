@@ -1,6 +1,78 @@
 import SwiftUI
 
 extension MainView {
+    var itemListColumn: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text(isSearching ? "Search" : libraryBrowserTitle)
+                    .font(.headline)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Menu {
+                    Picker("Sort", selection: $librarySort) {
+                        ForEach(LibrarySort.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                } label: {
+                    Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .accessibilityLabel("Sort items")
+            }
+            .padding(.horizontal, 14)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
+
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search items", text: $searchText)
+                    .textFieldStyle(.plain)
+                    .onChange(of: searchText) { _, value in handleSearchQueryChange(value) }
+                    .onSubmit {
+                        if let first = filteredMeetings.first { openSearchResult(first) }
+                    }
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(9)
+            .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+
+            Divider()
+            if libraryFilter == .tasks && !isSearching {
+                ContentUnavailableView("Tasks", systemImage: "checklist")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if libraryFilter == .askEverything && !isSearching {
+                ContentUnavailableView("Ask everything", systemImage: "sparkles")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if filteredMeetings.isEmpty {
+                ContentUnavailableView(isSearching ? "No results" : "No items",
+                                       systemImage: isSearching ? "magnifyingglass" : "tray")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List {
+                    ForEach(LibraryPresentation.sections(filteredMeetings, sort: librarySort)) { section in
+                        Section {
+                            libraryRows(section.items)
+                        } header: {
+                            if !section.title.isEmpty { Text(section.title) }
+                        }
+                    }
+                }
+                .listStyle(.inset)
+                .scrollContentBackground(.hidden)
+            }
+        }
+        .background(.background)
+        .overlay(alignment: .trailing) { Divider() }
+    }
+
     var libraryBrowserTitle: String {
         if isSearching { return "Search results" }
         if let focusedFolder { return focusedFolder }
@@ -74,6 +146,9 @@ extension MainView {
                 selectedTask = nil
             } label: {
                 LibraryItemRow(item: item, searchText: searchText)
+                    .padding(.horizontal, 8)
+                    .background(selectedMeeting?.id == item.id ? Color.accentColor.opacity(0.10) : .clear,
+                                in: RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)
             .draggable(item.id)
