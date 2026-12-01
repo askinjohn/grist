@@ -9,57 +9,20 @@ extension MainView {
     @ViewBuilder
     var sidebarContent: some View {
         VStack(spacing: 0) {
-            // One-click create: Meeting | Note | Article
-            VStack(spacing: 6) {
-                HStack(spacing: 8) {
-                    sidebarCreateButton(kind: .meeting)
-                    sidebarCreateButton(kind: .note)
+            HStack(spacing: 8) {
+                Button { openCreateSheet(kind: .note) } label: {
+                    Label("New note", systemImage: "square.and.pencil").frame(maxWidth: .infinity)
                 }
-                sidebarCreateButton(kind: .article)
+                .buttonStyle(.borderedProminent)
+                Menu {
+                    Button("Record meeting", systemImage: "record.circle") { openCreateSheet(kind: .meeting) }
+                    Button("Import links", systemImage: "link") { openCreateSheet(kind: .article) }
+                } label: { Image(systemName: "chevron.down") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .accessibilityLabel("More ways to create")
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 6)
-
-            // Single-button auto-organize for unfiled / untitled items
-            Button {
-                runAutoOrganize()
-            } label: {
-                HStack(spacing: 8) {
-                    if isOrganizing {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: "sparkles.rectangle.stack")
-                    }
-                    Text(isOrganizing ? "Organizing…" : "Auto-organize")
-                        .font(.system(size: 13, weight: .semibold))
-                    Spacer()
-                    let n = itemsNeedingOrganize.count
-                    if n > 0 && !isOrganizing {
-                        Text("\(n)")
-                            .font(.caption.monospacedDigit().weight(.bold))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(Color.purple.opacity(0.2))
-                            .clipShape(Capsule())
-                    }
-                }
-                .foregroundStyle(.purple)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(Color.purple.opacity(0.1))
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .stroke(Color.purple.opacity(0.25), lineWidth: 1)
-                )
-            }
-            .buttonStyle(.plain)
-            .disabled(isOrganizing || itemsNeedingOrganize.isEmpty)
-            .help("Name untitled items and file unfiled ones, then show a summary")
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
+            .controlSize(.large)
+            .padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 12)
 
             if let health = healthReport, !health.issues.isEmpty, shouldShowHealthBanner {
                 healthBanner(health)
@@ -75,7 +38,7 @@ extension MainView {
                         libraryFilterRow(filter)
                     }
                 } header: {
-                    Text("Library")
+                    Text("Library").foregroundStyle(.secondary)
                 }
 
                 // FOLDERS — accordion (always visible when browsing items, including Unfiled,
@@ -83,7 +46,7 @@ extension MainView {
                 Group {
                     Section {
                         if folders.isEmpty {
-                            Text("No folders yet — use + to create one")
+                            Text("No folders")
                                 .font(.caption)
                                 .foregroundStyle(.tertiary)
                         } else {
@@ -93,7 +56,7 @@ extension MainView {
                         }
                     } header: {
                         HStack {
-                            Text("Folders")
+                            Text("Folders").foregroundStyle(.secondary)
                             Spacer()
                             Button {
                                 newFolderName = ""
@@ -594,30 +557,6 @@ extension MainView {
             }
         }
         .padding(.horizontal, 20).padding(.vertical, 14)
-    }
-
-    func sidebarCreateButton(kind: CreateKind) -> some View {
-        Button {
-            openCreateSheet(kind: kind)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: kind == .meeting ? "plus.circle.fill" : "square.and.pencil")
-                Text(kind.title)
-                    .lineLimit(1)
-            }
-            .font(.system(size: 13, weight: .semibold))
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(kind.accent.opacity(0.12))
-            .foregroundStyle(kind.accent)
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(kind.accent.opacity(0.28), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-        .help(kind.subtitle)
     }
 
 }

@@ -5,27 +5,26 @@ import AppKit
 
 @main
 struct QuernApp: App {
+    @NSApplicationDelegateAdaptor(QuernApplicationDelegate.self) private var applicationDelegate
     // Shared singleton — use ObservedObject so Published updates refresh the menu bar label.
     @ObservedObject private var recordingStatus = RecordingStatus.shared
 
     init() {
         // Move ~/Library/Application Support/Grist → Quern when needed (library, whisper, configs).
+        if PreviewLibrary.isEnabled { PreviewLibrary.seedIfNeeded() }
         QuernPaths.migrateLegacyIfNeeded()
         // Repair whisper-cli @rpath if it still points at the old Grist folder.
-        QuernPaths.fixWhisperRpathsIfNeeded()
+        if !PreviewLibrary.isEnabled { QuernPaths.fixWhisperRpathsIfNeeded() }
         NSApplication.shared.setActivationPolicy(.regular)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             NSApplication.shared.activate(ignoringOtherApps: true)
             NSApplication.shared.windows.first?.makeKeyAndOrderFront(nil)
         }
-        // Mic only at launch. Never call CGRequestScreenCaptureAccess — it
-        // re-shows the "Open System Settings" sheet every launch when TCC is stale.
-        Task {
-            await PermissionHelper.ensureMicrophonePermission()
-        }
         DispatchQueue.main.async {
-            MeetingPromptController.shared.configure()
-            MeetingDetector.shared.start()
+            if !PreviewLibrary.isEnabled {
+                MeetingPromptController.shared.configure()
+                MeetingDetector.shared.start()
+            }
         }
     }
 
@@ -38,12 +37,12 @@ struct QuernApp: App {
         .defaultSize(width: 1280, height: 800)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Meeting") {
-                    NotificationCenter.default.post(name: .newMeetingRequested, object: CreateKind.meeting.rawValue)
-                }
-                .keyboardShortcut("n", modifiers: .command)
                 Button("New Note") {
                     NotificationCenter.default.post(name: .newMeetingRequested, object: CreateKind.note.rawValue)
+                }
+                .keyboardShortcut("n", modifiers: .command)
+                Button("New Meeting") {
+                    NotificationCenter.default.post(name: .newMeetingRequested, object: CreateKind.meeting.rawValue)
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             }
@@ -102,17 +101,7 @@ struct QuernApp: App {
             Text("Recording \(recordingStatus.formattedElapsed)")
                 .foregroundStyle(.secondary)
             Button("Stop Recording") {
-                // Always notify MainView; if `@State` was lost, also clear chrome + hardware here.
-                NotificationCenter.default.post(name: .stopRecordingRequested, object: nil)
-                if RecordingStatus.shared.isRecording {
-                    // Fallback if MainView isn’t mounted / ignored the notification.
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        if RecordingStatus.shared.isRecording {
-                            QuernLog.log("[Record] menu Stop fallback — clearing stale chrome")
-                            RecordingStatus.shared.forceStopHardwareAndChrome()
-                        }
-                    }
-                }
+                Task { await RecordingSession.shared.stop() }
             }
             .keyboardShortcut(".", modifiers: [.command, .shift])
             Button("Show Recording Panel") {
@@ -167,9 +156,6 @@ struct QuernApp: App {
         Divider()
 
         Button("Quit Quern") {
-            if recordingStatus.isRecording {
-                NotificationCenter.default.post(name: .stopRecordingRequested, object: nil)
-            }
             MeetingDetector.shared.stop()
             NSApplication.shared.terminate(nil)
         }
@@ -179,4 +165,22 @@ struct QuernApp: App {
 
 extension Notification.Name {
     static let newMeetingRequested = Notification.Name("newMeetingRequested")
+}
+
+/// App termination is part of the capture lifecycle, not a view callback.
+@MainActor
+final class QuernApplicationDelegate: NSObject, NSApplicationDelegate {
+    private var awaitingTermination = false
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard RecordingSession.shared.isBusy else { return .terminateNow }
+        if !awaitingTermination {
+            awaitingTermination = true
+            Task {
+                await RecordingSession.shared.finishBeforeQuit()
+                sender.reply(toApplicationShouldTerminate: true)
+            }
+        }
+        return .terminateLater
+    }
 }

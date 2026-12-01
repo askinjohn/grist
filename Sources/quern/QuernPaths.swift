@@ -8,6 +8,10 @@ enum QuernPaths {
 
     /// `~/Library/Application Support/Quern` — migrates from `…/Grist` on first use when needed.
     static var supportDirectory: URL {
+        if let preview = PreviewLibrary.directory {
+            try? FileManager.default.createDirectory(at: preview, withIntermediateDirectories: true)
+            return preview
+        }
         migrateLegacyIfNeeded()
         let url = applicationSupportRoot.appendingPathComponent(folderName, isDirectory: true)
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -34,6 +38,7 @@ enum QuernPaths {
 
     /// If Quern’s folder is missing (or empty of `meetings.db`) and a Grist folder exists, move/copy it over.
     static func migrateLegacyIfNeeded() {
+        guard !PreviewLibrary.isEnabled else { return }
         let fm = FileManager.default
         let root = applicationSupportRoot
         let quern = root.appendingPathComponent(folderName, isDirectory: true)

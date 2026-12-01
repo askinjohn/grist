@@ -61,8 +61,9 @@ extension MainView {
             ? "Enhancing long note (chunked)…"
             : "Enhancing…"
         // Notes: use a readable summary style even if template is the type marker "Note"
-        let templateName = (m.template == "Note" || m.template.isEmpty) ? "Standard Summary" : m.template
-        let customPrompt = customTemplates.first(where: { $0.name == m.template || $0.name == templateName })?.prompt
+        let requestedTemplate = m.isNoteType ? selectedTemplate : m.template
+        let templateName = (requestedTemplate == "Note" || requestedTemplate.isEmpty) ? "Standard Summary" : requestedTemplate
+        let customPrompt = customTemplates.first(where: { $0.name == templateName })?.prompt
         let applyTitle = m.isPlaceholderTitle
         let meetingId = m.id
         QuernLog.log("[Enhance] calling Ollama template=\(templateName) customPrompt=\(customPrompt != nil) applyTitle=\(applyTitle)")

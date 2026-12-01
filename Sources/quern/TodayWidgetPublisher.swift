@@ -21,6 +21,7 @@ extension TodayWidgetSnapshot {
     }
 
     @MainActor static func publish(database: Database) {
+        guard !PreviewLibrary.isEnabled else { return }
         guard let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) else { return }
         let now = Date()
         let scheduled = UpcomingMeetings.shared.events

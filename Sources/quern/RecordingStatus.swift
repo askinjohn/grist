@@ -37,8 +37,7 @@ final class RecordingStatus: ObservableObject {
         // When not recording, keep last live text until UI clears / final transcript lands.
     }
 
-    /// Clear menu-bar “Recording …” chrome without touching the MainView `@State`.
-    /// Used when UI state desynced (e.g. MainView remounted) or Stop arrives with no active session.
+    /// Reset the menu-bar projection after the app-owned session stops.
     func markIdle() {
         isRecording = false
         elapsedSeconds = 0
@@ -46,13 +45,9 @@ final class RecordingStatus: ObservableObject {
         MeetingPromptController.shared.stopRecordingReminders()
     }
 
-    /// Stop hardware + live ASR + menu chrome even if MainView’s `@State` was lost.
+    /// Menu-bar fallback uses the same lifecycle as the main window, including saving the transcript.
     func forceStopHardwareAndChrome() {
-        markIdle()
-        LiveTranscriptionService.shared.stop()
-        Task {
-            await AudioRecorder.shared.stop()
-        }
+        Task { await RecordingSession.shared.stop() }
     }
 
     func setDetectedMeeting(appName: String, detail: String) {

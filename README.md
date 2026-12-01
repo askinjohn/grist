@@ -78,6 +78,19 @@ in Quern. Calendar access can be enabled in Quern’s Today page or Settings.
 
 Then open **Quern** from `~/Applications/Quern.app`, Spotlight, or the Dock.
 
+For optional local speaker labels, open **Settings → Workflow → Final transcript**,
+choose **FluidAudio · speaker labels (preview)**. Settings shows **Models downloaded**
+when the files are present; otherwise select **Download models**.
+First use downloads the models; audio is processed locally after Stop. Labels are
+anonymous and may be wrong. Live captions still use Whisper, and failed native
+transcription falls back to Whisper. Existing meetings can be processed through
+**Audio → Retry transcription from saved audio**, which replaces their transcript.
+The native backend is a preview; better accuracy than Whisper has not been established.
+
+The isolated [audio benchmark](Tools/AudioBenchmark/README.md) documents the initial
+comparison and its limits. Model downloads, recordings, and private results stay
+outside Git.
+
 | Output | Where |
 |--------|--------|
 | App | `./Quern.app` and `~/Applications/Quern.app` |
@@ -92,6 +105,74 @@ For agent search, select a tool-capable local model such as `qwen2.5:7b` for
 Chat and Ask everything. Quern reports an error if the selected endpoint rejects
 tool calls and no evidence is available; when passages are already found, it
 falls back to an evidence-only answer without tools.
+
+### Architecture
+
+Quern is one native SwiftUI application with feature files, a SQLite library,
+and local services. There is no separate backend required for the Mac app.
+
+| Responsibility | Owner |
+| --- | --- |
+| Selection, navigation, and sheet presentation | `MainView` and its feature extensions |
+| Recording lifecycle and saving the final transcript | `RecordingSession` |
+| Microphone and system audio capture | `AudioRecorder` |
+| Bounded live audio, scheduling, and text reconciliation | `LiveAudioBuffer`, `LiveTranscriptionService`, `LiveTranscriptText` |
+| Final speech recognition and speaker labels | `WhisperTranscriber`, `NativeSpeechBackend` |
+| Saved notes, tasks, conversations, and search data | `Database` and its feature extensions |
+| Summary, chat, and integration workflows | `OllamaClient`, `NotesAgent`, and the integration services |
+| Shared item rows, metadata, and sheets | Small SwiftUI views next to their feature |
+
+Recording has four states: **idle → preparing → recording → transcribing → idle**.
+The session owns the meeting ID and clock, so changing the selected note or
+recreating a window cannot redirect a recording. The menu bar observes a status
+projection; it does not manage a second capture session. Quitting waits for the
+active session to finish saving.
+
+```mermaid
+flowchart LR
+    UI[Window and menu bar] --> Session[RecordingSession]
+    Session --> Capture[AudioRecorder]
+    Capture --> Buffer[LiveAudioBuffer]
+    Buffer --> Live[LiveTranscriptionService]
+    Live --> UI
+    Session --> Final[Final transcription]
+    Final --> DB[(SQLite library)]
+    Session --> DB
+```
+
+Live transcription reads completed PCM snapshots from a bounded memory buffer,
+never the unfinished recording files. A short polling interval checks audio
+timestamps; the audio window determines progress. Overlapping text is reconciled
+in a pure helper and recognizable noise annotations are removed. The live draft
+is saved alongside the recording for recovery and diagnosis. A failed final pass
+preserves existing text, and late results cannot restore a deleted library item.
+
+`RecordingSession` accepts three narrow dependencies for capture, final speech,
+and live speech. Its tests use an in-memory database and fake hardware. Library
+grouping, URL parsing, and overlap handling are pure functions with separate
+tests. Existing AI and import orchestration remains in the corresponding feature
+extensions rather than introducing an application-wide framework.
+
+For isolated visual development, Debug builds support `QUERN_PREVIEW_DIRECTORY`
+with an absolute directory path. This creates a small synthetic library, skips
+meeting detection and startup model calls, and does not publish widget data.
+`python3 Scripts/build_preview.py` packages a separate **Quern Preview** app with
+that setting. Production builds ignore the preview environment setting.
+
+Native content-layout snapshots can also be rendered without controlling the
+desktop. They use synthetic data at 900 × 640 and 1280 × 800 in light and dark
+appearance:
+
+```bash
+QUERN_RENDER_PREVIEWS=1 \
+QUERN_PREVIEW_DIRECTORY="$PWD/.build/snapshot-library" \
+QUERN_SNAPSHOT_DIRECTORY="$PWD/.build/previews" \
+swift test --filter WorkspaceSnapshotTests
+```
+
+This checks static layouts; it does not replace an interactive recording test.
+Active-window sidebar contrast also needs interactive review; offscreen captures
+do not fully reproduce AppKit's window activation appearance.
 
 The packaged app does **not** include Ollama models. Run `./setup.sh` (or use the in-app setup checklist) for a full AI setup.
 

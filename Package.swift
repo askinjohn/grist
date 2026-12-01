@@ -8,9 +8,13 @@ let package = Package(
     platforms: [
         .macOS(.v15)
     ],
+    dependencies: [
+        .package(url: "https://github.com/FluidInference/FluidAudio.git", exact: "0.18.4", traits: ["Diarizer"])
+    ],
     targets: [
         .executableTarget(
-            name: "quern"
+            name: "quern",
+            dependencies: [.product(name: "FluidAudio", package: "FluidAudio")]
         ),
         .testTarget(name: "QuernTests", dependencies: ["quern"]),
     ]

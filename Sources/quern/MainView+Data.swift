@@ -42,7 +42,8 @@ extension MainView {
                    prior.manualNotes != fresh.manualNotes
                     || prior.transcript != fresh.transcript
                     || prior.summary != fresh.summary
-                    || prior.title != fresh.title {
+                    || prior.title != fresh.title
+                    || prior.template != fresh.template {
                     selectedMeeting = fresh
                     statusMessage = "Note updated from disk"
                 }
@@ -216,7 +217,7 @@ extension MainView {
     func loadDetails(id: String) {
         if let m = db.getMeeting(id: id) {
             selectedMeeting = m
-            selectedTemplate = m.template
+            selectedTemplate = m.isNoteType || m.template.isEmpty ? "Standard Summary" : m.template
         }
     }
 
@@ -244,6 +245,10 @@ extension MainView {
     }
 
     func createSession(from payload: CreateItemPayload) {
+        if payload.kind == .meeting, payload.autoStartRecording, recordingSession.isBusy {
+            showRecordingSession()
+            return
+        }
         // Article → same pipeline as Import URL (supports multi-URL paste)
         if payload.kind == .article {
             let raw = (payload.articleURL ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -261,7 +266,7 @@ extension MainView {
             return
         }
 
-        let id = String(Int(Date().timeIntervalSince1970))
+        let id = UUID().uuidString
         let title = payload.title.trimmingCharacters(in: .whitespaces).isEmpty
             ? (payload.kind == .note ? "Untitled Note" : "Untitled Meeting")
             : payload.title.trimmingCharacters(in: .whitespaces)
@@ -274,7 +279,9 @@ extension MainView {
         }
 
         // Notes are always template "Note" so the library filter / icons work.
-        let template = payload.kind == .note ? "Note" : payload.template
+        let template = payload.kind == .note
+            ? "Note"
+            : (payload.template == "Note" ? "Standard Summary" : payload.template)
         let m = Meeting(
             id: id,
             title: title,
@@ -288,11 +295,11 @@ extension MainView {
         )
 
         selectedModel = payload.model
-        selectedTemplate = template
+        selectedTemplate = payload.kind == .note ? "Standard Summary" : template
         newModel = payload.model
         db.saveMeeting(m)
         loadMeetings()
-        if let folder { focusedFolder = folder }
+        focusedFolder = folder
         selectedMeeting = meetings.first(where: { $0.id == id }) ?? m
         selectedTab = payload.kind == .note ? "notes" : "summary"
 

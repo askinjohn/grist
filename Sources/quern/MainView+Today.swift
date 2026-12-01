@@ -27,12 +27,6 @@ extension MainView {
                         .foregroundStyle(.secondary)
                 }
 
-                HStack(spacing: 14) {
-                    todayMetric(title: "Open tasks", value: todayOpenTasks.count, icon: "checklist", tint: .purple)
-                    todayMetric(title: "Meetings", value: todayMeetings.count, icon: "video", tint: .blue)
-                    todayMetric(title: "Notes", value: todayNotes.count, icon: "note.text", tint: .orange)
-                }
-
                 if !overdueTasks.isEmpty {
                     todaySection("Overdue", icon: "exclamationmark.circle") {
                         ForEach(overdueTasks) { task in
@@ -45,7 +39,7 @@ extension MainView {
 
                 todaySection("Open tasks", icon: "checklist") {
                     if todayOpenTasks.allSatisfy(\.isOverdue) {
-                        todayEmpty(todayOpenTasks.isEmpty ? "No open tasks. Extract action items after a meeting or create one by hand." : "Your remaining open tasks are listed under Overdue.")
+                        todayEmpty(todayOpenTasks.isEmpty ? "No open tasks." : "All open tasks are overdue.")
                     } else {
                         ForEach(todayOpenTasks.filter { !$0.isOverdue }.prefix(8)) { task in
                             todayTaskRow(task)
@@ -61,6 +55,7 @@ extension MainView {
                     todayItems(Array(meetings.filter(\.isNoteType).sorted { $0.timestamp > $1.timestamp }.prefix(5)), empty: "No notes yet.")
                 }
                 Button("View all tasks") { libraryFilter = .tasks; selectedTask = nil }
+                    .buttonStyle(.link)
             }
             .padding(28)
             .frame(maxWidth: 760, alignment: .leading)
@@ -92,31 +87,12 @@ extension MainView {
         }
     }
 
-    func todayMetric(title: String, value: Int, icon: String, tint: Color) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.title3)
-                .foregroundStyle(tint)
-                .frame(width: 38, height: 38)
-                .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 1) {
-                Text("\(value)").font(.title2.weight(.bold))
-                Text(title).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
-    }
-
     func todaySection<Content: View>(_ title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: icon).font(.headline)
+            Label(title, systemImage: icon).font(.callout.weight(.semibold)).foregroundStyle(.secondary)
             content()
         }
-        .padding(18)
-        .background(Color.primary.opacity(0.04), in: RoundedRectangle(cornerRadius: 16))
+        .padding(.vertical, 6)
     }
 
     func todayItems(_ items: [Meeting], empty: String) -> some View {

@@ -7,7 +7,9 @@ class AudioRecorder: NSObject, @unchecked Sendable {
     static let shared = AudioRecorder()
     
     // Mic recording
-    private var micRecorder: AVAudioRecorder?
+    private var micRecorder: MicrophoneCapture?
+    let liveAudio = LiveAudioBuffer()
+    private var systemLiveConverter = LivePCMConverter()
     
     // System audio via ScreenCaptureKit
     private var stream: SCStream?
@@ -36,11 +38,11 @@ class AudioRecorder: NSObject, @unchecked Sendable {
 
     private(set) var systemAudioFailure: String?
 
-    var isCapturingMicrophone: Bool { micRecorder?.isRecording == true }
+    var isCapturingMicrophone: Bool { micRecorder?.isRunning == true }
 
-    /// True while the mic `AVAudioRecorder` is active.
+    /// True while the microphone engine is active.
     var isMicRecording: Bool {
-        micRecorder?.isRecording == true
+        micRecorder?.isRunning == true
     }
 
     /// Mic and/or system capture currently running.
@@ -62,6 +64,8 @@ class AudioRecorder: NSObject, @unchecked Sendable {
         
         // Preserve every previous session before preparing fresh capture files.
         try RecordingArchive.preservePreviousSession(in: meetingFolder)
+        liveAudio.reset()
+        systemLiveConverter = LivePCMConverter()
         defer {
             // A failed mic initialization can leave an unusable file behind.
             if !isCapturingMicrophone {
@@ -71,17 +75,9 @@ class AudioRecorder: NSObject, @unchecked Sendable {
 
         // === 1. Start Microphone Recording ===
         let micURL = meetingFolder.appendingPathComponent("mic.m4a")
-        let micSettings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44100.0,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
-        ]
-        
         do {
-            let recorder = try AVAudioRecorder(url: micURL, settings: micSettings)
-            recorder.prepareToRecord()
-            if recorder.record() {
+            let recorder = try MicrophoneCapture(url: micURL, liveAudio: liveAudio)
+            if recorder.isRunning {
                 self.micRecorder = recorder
                 QuernLog.log("[AudioRecorder] ✅ Mic recording started → mic.m4a")
             } else {
@@ -181,12 +177,10 @@ class AudioRecorder: NSObject, @unchecked Sendable {
         isCapturingSystemAudio = false
         // Stop mic recording
         if let rec = micRecorder {
-            let url = rec.url
             rec.stop()
             micRecorder = nil
             try? await Task.sleep(nanoseconds: 200_000_000)
-            let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int64 ?? 0
-            QuernLog.log("[AudioRecorder] Mic stopped. Size: \(size) bytes")
+            QuernLog.log("[AudioRecorder] Mic stopped and saved.")
         }
         
         // Stop system audio capture
@@ -226,6 +220,8 @@ extension AudioRecorder: SCStreamOutput {
     nonisolated func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
         guard type == .audio, isCapturingSystemAudio else { return }
         guard sampleBuffer.isValid, CMSampleBufferGetNumSamples(sampleBuffer) > 0 else { return }
+        // Copy PCM before the asset writer touches it. Live readers never need the growing WAV.
+        appendLiveSystemAudio(sampleBuffer)
         guard let writerInput = audioWriterInput, writerInput.isReadyForMoreMediaData else { return }
         
         if !sessionStarted {
@@ -238,6 +234,26 @@ extension AudioRecorder: SCStreamOutput {
             isCapturingSystemAudio = false
             systemAudioFailure = audioWriter?.error?.localizedDescription ?? "System audio could not be written."
             QuernLog.log("[AudioRecorder] System audio append failed: \(systemAudioFailure ?? "unknown")")
+        }
+    }
+
+    private func appendLiveSystemAudio(_ sampleBuffer: CMSampleBuffer) {
+        guard let description = CMSampleBufferGetFormatDescription(sampleBuffer) else { return }
+        let format = AVAudioFormat(cmAudioFormatDescription: description)
+        if let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(CMSampleBufferGetNumSamples(sampleBuffer))) {
+            buffer.frameLength = buffer.frameCapacity
+            let status = CMSampleBufferCopyPCMDataIntoAudioBufferList(sampleBuffer, at: 0,
+                frameCount: Int32(buffer.frameLength), into: buffer.mutableAudioBufferList)
+            do {
+                guard status == noErr else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
+                let timestamp = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer))
+                guard timestamp.isFinite else { throw CocoaError(.fileReadCorruptFile) }
+                liveAudio.append(try systemLiveConverter.samples(from: buffer), source: .system, at: timestamp)
+            } catch {
+                liveAudio.reportFailure("Live system audio conversion failed: \(error.localizedDescription)")
+            }
+        } else {
+            liveAudio.reportFailure("Live system audio format is unavailable.")
         }
     }
 }

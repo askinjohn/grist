@@ -26,7 +26,7 @@ struct MainView: View {
     /// open | done | all
     @State var taskListFilter: String = "open"
     @State var taskSort = "due"
-    @State var librarySort = "newest"
+    @State var librarySort: LibrarySort = .newest
     @AppStorage("autoExtractTasks") var autoExtractTasks = true
     @AppStorage("healthBannerDismissedAt") var healthBannerDismissedAt: Double = 0
     @State var healthReport: QuernHealthReport? = nil
@@ -78,16 +78,15 @@ struct MainView: View {
     @State var customTemplates: [AITemplate] = []
     @AppStorage("autoEnhance") var autoEnhance = true
 
-    // Recording
-    @State var isRecording = false
-    @State var isStartingRecording = false
-    @State var isTranscribing = false
-    /// Meeting id capture was started for — Stop always targets this, even if selection changed.
-    @State var recordingMeetingId: String? = nil
-    @State var recordingSeconds = 0
+    // App-owned recording lifecycle survives navigation and view recreation.
+    @ObservedObject var recordingSession = RecordingSession.shared
+    var isRecording: Bool { recordingSession.isRecording }
+    var isStartingRecording: Bool { recordingSession.isPreparing }
+    var isTranscribing: Bool { recordingSession.isTranscribing }
+    var recordingMeetingId: String? { recordingSession.meetingID }
+    var recordingSeconds: Int { recordingSession.elapsedSeconds }
     @State var statusMessage = ""
     @State var isEnhancing = false
-    @State var recordingTimer: Timer? = nil
     @ObservedObject var meetingDetector = MeetingDetector.shared
 
     // UI
@@ -95,7 +94,7 @@ struct MainView: View {
     @State var columnVisibility = NavigationSplitViewVisibility.all
     @State var suggestedGroup: String? = nil
     @State var isSuggestingGroup = false
-    @State var libraryFilter: LibraryFilter = .all
+    @State var libraryFilter: LibraryFilter = .today
     /// When set, sidebar shows only this folder (overrides library filter).
     @State var focusedFolder: String? = nil
     /// Accordion: which folders are expanded to list their files.
@@ -105,13 +104,6 @@ struct MainView: View {
 
     // Create sheet form — present via item so kind is never stale
     @State var createSheetRequest: CreateSheetRequest? = nil
-    @State var createKind: CreateKind = .meeting
-    @State var newTitle = ""
-    /// Empty string = Unfiled; otherwise an existing or newly named folder.
-    @State var newFolderSelection: String = ""
-    @State var isCreatingNewFolder = false
-    @State var newFolderInlineName = ""
-    @State var newTemplate = "Standard Summary"
     @State var newModel = AIConfigManager.shared.modelName(for: .enhance)
     @State var autoStartRecording = true
 
@@ -148,22 +140,44 @@ struct MainView: View {
 
     let db = Database.shared
     let recorder = AudioRecorder.shared
-    let transcriber = WhisperTranscriber.shared
     @ObservedObject var liveTranscription = LiveTranscriptionService.shared
-    @ObservedObject var recordingStatus = RecordingStatus.shared
     let ollama = OllamaClient.shared
 
     let templates = ["Standard Summary", "Daily Standup", "Sales Call", "Action Items Focus"]
     @State var presetModels: [String] = []
+
+    var hasRunningBackgroundWork: Bool {
+        isEnhancing || isImportingUrl || isAttachingFiles || isOrganizing
+            || isExtractingTasks || isExportingTasks || isFolderSummarizing || isImportingSuggestedYouTube
+    }
+
+    init(previewScreen: PreviewLibrary.Screen? = nil) {
+        guard PreviewLibrary.isEnabled, let screen = previewScreen else { return }
+        let database = Database.shared
+        _meetings = State(initialValue: database.fetchActiveMeetings())
+        _folders = State(initialValue: database.fetchFolders())
+        _tasks = State(initialValue: database.fetchTasks(includeDone: true))
+        _libraryFilter = State(initialValue: screen == .today ? .today : .all)
+        if screen == .meeting || screen == .transcript {
+            _selectedMeeting = State(initialValue: database.getMeeting(id: "preview-planning"))
+            _selectedTab = State(initialValue: screen == .transcript ? "transcript" : "summary")
+        } else if screen == .note {
+            _selectedMeeting = State(initialValue: database.getMeeting(id: "preview-note"))
+            _selectedTab = State(initialValue: "notes")
+            _noteShowPreview = State(initialValue: true)
+        }
+    }
 
     // MARK: - Body
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             sidebarContent
-                .navigationSplitViewColumnWidth(min: 260, ideal: 288, max: 360)
+                .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 300)
         } detail: {
-            if isSearching && selectedMeeting == nil {
+            if selectedMeeting != nil {
+                detailContent
+            } else if isSearching {
                 libraryBrowserView
             } else if libraryFilter == .today && focusedFolder == nil {
                 todayDetailView
@@ -171,14 +185,31 @@ struct MainView: View {
                 tasksDetailView
             } else if libraryFilter == .askEverything && focusedFolder == nil {
                 globalChatDetail
-            } else if selectedMeeting == nil {
-                libraryBrowserView
-            } else if let _ = selectedMeeting {
-                detailContent
             } else {
-                emptyDetailPlaceholder
+                libraryBrowserView
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            RecordingSessionBanner(session: recordingSession, openRecording: showRecordingSession)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if !statusMessage.isEmpty, !recordingSession.isBusy {
+                HStack(spacing: 10) {
+                    if hasRunningBackgroundWork { ProgressView().controlSize(.mini) }
+                    Text(statusMessage).font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Dismiss", systemImage: "xmark") { statusMessage = "" }
+                        .labelStyle(.iconOnly).buttonStyle(.plain)
+                }
+                .padding(.horizontal, 20).padding(.vertical, 9).background(.bar)
+            }
+        }
+        .task(id: statusMessage) {
+            guard !statusMessage.isEmpty else { return }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            if !hasRunningBackgroundWork { statusMessage = "" }
+        }
+        .frame(minWidth: 860, minHeight: 560)
         .navigationTitle("")
         .toolbar { toolbarContent }
         .sheet(item: $createSheetRequest) { request in
@@ -220,6 +251,7 @@ struct MainView: View {
             QuernLog.log("[Quern] app MainView.onAppear logFile=\(QuernLog.path)")
             loadMeetings()
             loadTemplates()
+            guard !PreviewLibrary.isEnabled else { return }
             // Config → dropdown immediately (don't wait for Ollama)
             ensureConfigModelsInPicker()
             syncModelPickerFromConfig(for: currentModelPickerRole())
@@ -316,14 +348,8 @@ struct MainView: View {
             }
             openCreateSheet(kind: kind)
         }
-        .onReceive(NotificationCenter.default.publisher(for: .stopRecordingRequested)) { notification in
-            handleStopRecordingRequest(afterMeetingEndPrompt: notification.object as? String == "meetingEnded")
-        }
-        .onAppear {
-            reconcileRecordingStatusWithHardware()
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            reconcileRecordingStatusWithHardware()
+        .onChange(of: recordingSession.completion?.id) { _, _ in
+            if let result = recordingSession.completion { applyRecordingCompletion(result) }
         }
         .onReceive(NotificationCenter.default.publisher(for: .showQuernWindowRequested)) { _ in
             NSApp.activate(ignoringOtherApps: true)
@@ -345,14 +371,13 @@ struct MainView: View {
                     if pendingSearchReveal || isSearching {
                         pendingSearchReveal = false
                         revealSearchMatch(in: m)
+                    } else if id == recordingSession.meetingID {
+                        selectedTab = "transcript"
                     } else if m.isNoteType {
                         // Notes open on Write; long imports default to Preview (reading mode)
                         selectedTab = "notes"
                         let longBody = m.manualNotes.count > 400 || m.transcript.count > 400
                         noteShowPreview = longBody
-                    }
-                    if (m.groupName?.isEmpty ?? true), !m.transcript.isEmpty {
-                        generateGroupSuggestion(for: m)
                     }
                 }
             }
@@ -375,6 +400,5 @@ struct MainView: View {
             handleSearchQueryChange(query)
         }
 
-        .frame(minWidth: 960, minHeight: 640)
     }
 }

@@ -21,7 +21,7 @@ extension MainView {
 
                 Spacer()
 
-                aiConfigControls
+                if selectedTab == "summary", !isRecording { aiConfigControls }
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
@@ -56,7 +56,7 @@ extension MainView {
                 .background(Color.purple.opacity(0.1))
             }
 
-            if isRecording, selectedMeeting?.id == recordingMeetingId {
+            if selectedTab == "transcript", selectedMeeting?.id == recordingMeetingId, isRecording {
                 recordingWorkspace
             } else {
                 aiContentView
@@ -123,111 +123,53 @@ extension MainView {
         .background(Color(NSColor.textBackgroundColor))
     }
 
-    @ViewBuilder
-    func metadataBar(for m: Meeting) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                metaChip(icon: m.isNoteType ? "note.text" : "waveform", text: m.kindLabel)
-                metaChip(icon: "calendar", text: m.formattedCreated)
-                if let dur = m.formattedDuration {
-                    metaChip(icon: "timer", text: dur)
-                }
-                if let folder = m.groupName, !folder.isEmpty {
-                    metaChip(icon: "folder.fill", text: folder)
-                } else {
-                    metaChip(icon: "tray", text: "Unfiled")
-                }
-                if !m.transcript.isEmpty {
-                    let words = m.transcript.split { $0.isWhitespace || $0.isNewline }.count
-                    if words > 0 {
-                        metaChip(icon: "text.alignleft", text: "\(words) words")
-                    }
-                }
-                if m.isPlaceholderTitle && !m.transcript.isEmpty && !m.transcript.hasPrefix("[Error") {
-                    Button {
-                        generateAutoTitle(force: true)
-                    } label: {
-                        Label("Auto-title", systemImage: "sparkles")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 5)
-                            .background(Color.purple.opacity(0.15))
-                            .foregroundStyle(.purple)
-                            .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Generate a title from the content")
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+    func metadataBar(for meeting: Meeting) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("Untitled meeting", text: Binding(
+                get: { selectedMeeting?.title ?? "" },
+                set: { selectedMeeting?.title = $0; saveMeeting() }
+            ))
+            .font(.system(size: 26, weight: .semibold)).textFieldStyle(.plain)
+            .accessibilityLabel("Meeting title")
+            ItemMetadataView(meeting: meeting)
         }
-        .background(Color.primary.opacity(0.03))
+        .padding(.horizontal, 24).padding(.vertical, 18)
     }
 
-    @ViewBuilder
+    /// Meeting formats persist; note formats are a per-run choice and never change the Note type marker.
+    var summaryFormatSelection: Binding<String> {
+        Binding(get: { selectedTemplate }, set: { format in
+            selectedTemplate = format
+            if selectedMeeting?.isNoteType == false {
+                selectedMeeting?.template = format
+                saveMeeting()
+            }
+        })
+    }
+
     var aiConfigControls: some View {
-        HStack(spacing: 8) {
-            Button {
-                showingSettingsSheet = true
-            } label: {
-                Label("AI models", systemImage: "cpu")
-            }
-            .help("Choose models by job in Settings")
-
-            // Template picker
-            Picker("", selection: $selectedTemplate) {
-                ForEach(templates, id: \.self) { t in
-                    Text(t).tag(t)
+        HStack(spacing: 10) {
+            Menu {
+                Picker("Summary format", selection: summaryFormatSelection) {
+                    ForEach(templates, id: \.self) { Text($0).tag($0) }
+                    ForEach(customTemplates) { Text($0.name).tag($0.name) }
                 }
-                if !customTemplates.isEmpty {
-                    Divider()
-                    ForEach(customTemplates) { ct in
-                        Text(ct.name).tag(ct.name)
-                    }
-                }
-            }
-            .labelsHidden()
-            .frame(width: 140)
-
-            Button {
-                openImportSheet(appendToCurrent: true)
-            } label: {
-                Label("Add URL", systemImage: "link.badge.plus")
-            }
-            .help("Append article or YouTube content to this meeting")
-            .disabled(isImportingUrl || selectedMeeting == nil)
-            .controlSize(.regular)
-
-            Button {
-                attachFilesToCurrentNote()
-            } label: {
-                Label(isAttachingFiles ? "Attaching…" : "Attach file", systemImage: "doc.badge.plus")
-            }
-            .help("Append .md, .txt, or .pdf text into notes for AI")
-            .disabled(isAttachingFiles || selectedMeeting == nil)
-            .controlSize(.regular)
-
-            // Enhance button & Auto toggle
-            Toggle("Auto", isOn: $autoEnhance)
-                .toggleStyle(.checkbox)
-                .help("Automatically enhance after recording stops")
-            
-            Button {
-                extractTasksFromCurrent()
-            } label: {
-                Label(isExtractingTasks ? "Tasks…" : "Tasks", systemImage: "checklist")
-            }
-            .help("Extract action items into Tasks")
-            .disabled(isExtractingTasks || !meetingHasEnhanceableContent)
-            .controlSize(.regular)
-
+                Toggle("Summarize after recording", isOn: $autoEnhance)
+                Divider()
+                Button("Extract tasks", systemImage: "checklist") { extractTasksFromCurrent() }
+                    .disabled(isExtractingTasks || !meetingHasEnhanceableContent)
+                Button("Suggest a title", systemImage: "textformat") { generateAutoTitle(force: true) }
+                    .disabled(!meetingHasEnhanceableContent)
+                Divider()
+                Button("AI settings…", systemImage: "cpu") { showingSettingsSheet = true }
+            } label: { Image(systemName: "slider.horizontal.3") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Summary options").help("Summary options")
             enhanceToolbarButton(
-                title: isEnhancing ? "Enhancing…" : "Enhance",
-                disabled: isEnhancing || !meetingHasEnhanceableContent,
-                help: "Generate structured AI summary from transcript and notes"
+                title: isEnhancing ? "Summarizing…" : "Summarize",
+                disabled: isEnhancing || isRecording || isTranscribing || !meetingHasEnhanceableContent,
+                help: "Summarize the original transcript and notes"
             )
-            .controlSize(.regular)
         }
     }
 
@@ -241,43 +183,7 @@ extension MainView {
     }
 
     var recordingWorkspace: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 12) {
-                Circle()
-                    .fill(.red)
-                    .frame(width: 10, height: 10)
-                    .overlay(Circle().stroke(.red.opacity(0.22), lineWidth: 7).scaleEffect(1.5))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Recording now")
-                        .font(.headline)
-                    Text(formattedDuration(recordingSeconds))
-                        .font(.system(.subheadline, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                captureInputChip("Microphone", active: recorder.isCapturingMicrophone)
-                captureInputChip("System audio", active: recorder.isCapturingSystemAudio)
-                Button("Stop recording") { stopRecording() }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-            .background(.bar)
-
-            Divider()
-            liveOrSavedTranscriptView
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    func captureInputChip(_ title: String, active: Bool) -> some View {
-        Label(title, systemImage: active ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(active ? .green : .orange)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 5)
-            .background((active ? Color.green : Color.orange).opacity(0.1), in: Capsule())
+        LiveTranscriptView(service: liveTranscription)
     }
 
     @ViewBuilder
@@ -287,31 +193,15 @@ extension MainView {
             if let summary = selectedMeeting?.summary, !summary.isEmpty {
                 VStack(spacing: 0) {
                     summarySpeechBar(text: summary)
-                    if let meeting = selectedMeeting,
-                       !meeting.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        HStack {
-                            Label("AI summary", systemImage: "sparkles")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Button("Review original transcript") {
-                                selectedTab = "transcript"
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Color.primary.opacity(0.035))
-                    }
                     MarkdownView.summary(summary)
+                        .frame(maxWidth: 860)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else {
                 aiEmptyState(
                     icon: "wand.and.stars",
-                    title: "No Summary Yet",
-                    subtitle: "Select a model and template above, then tap Enhance to generate structured notes."
+                    title: isEnhancing ? "Summarizing…" : "No summary yet",
+                    subtitle: meetingHasEnhanceableContent ? "Summarize this meeting when you’re ready." : "Record a meeting or add notes."
                 )
             }
         case "notes":
@@ -342,47 +232,11 @@ extension MainView {
     var liveOrSavedTranscriptView: some View {
         let saved = selectedMeeting?.transcript ?? ""
         let liveText = liveTranscription.liveText
-        let showLive = isRecording || liveTranscription.isRunning
+        let isActiveItem = selectedMeeting?.id == recordingMeetingId
+        let showLive = isActiveItem && (isRecording || (isTranscribing && !recordingSession.isRetrying))
 
         if showLive {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(Color.red)
-                        .frame(width: 8, height: 8)
-                        .opacity(liveTranscription.isProcessingChunk ? 1 : 0.45)
-                    Text("Live transcript")
-                        .font(.caption.weight(.semibold))
-                    if liveTranscription.isProcessingChunk {
-                        ProgressView()
-                            .controlSize(.mini)
-                    }
-                    Spacer()
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(Color.red.opacity(0.06))
-
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        Text(liveText.isEmpty
-                             ? "Listening…"
-                             : liveText)
-                            .font(.body)
-                            .foregroundStyle(liveText.isEmpty ? .secondary : .primary)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .textSelection(.enabled)
-                            .padding(20)
-                            .id("live-tail")
-                    }
-                    .onChange(of: liveText) { _, _ in
-                        withAnimation {
-                            proxy.scrollTo("live-tail", anchor: .bottom)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            LiveTranscriptView(service: liveTranscription, isFinalizing: isTranscribing)
         } else if !saved.isEmpty {
             VStack(spacing: 0) {
                 if let evidence = transcriptEvidenceQuery, !evidence.isEmpty {
@@ -402,13 +256,14 @@ extension MainView {
                     .background(Color.purple.opacity(0.08))
                 }
                 MarkdownView(markdown: saved)
+                    .frame(maxWidth: 860)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         } else {
             aiEmptyState(
                 icon: "waveform",
-                title: "No Transcript",
-                subtitle: "Record a meeting using the toolbar button. A live transcript appears while recording; the final pass runs when you stop."
+                title: "No transcript yet",
+                subtitle: "Start a recording to capture this meeting."
             )
         }
     }

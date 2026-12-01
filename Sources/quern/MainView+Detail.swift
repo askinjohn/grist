@@ -75,21 +75,6 @@ extension MainView {
         statusMessage = "Chat scoped to selection"
     }
 
-    func metaChip(icon: String, text: String) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: icon)
-                .font(.caption2)
-            Text(text)
-                .font(.caption.weight(.medium))
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Color.primary.opacity(0.05))
-        .clipShape(Capsule())
-        .foregroundStyle(.secondary)
-    }
-
     /// Prominent Enhance control that stays readable in light and dark mode.
     /// System `.borderedProminent` + blue tint often yields an empty blue pill in dark appearance.
     @ViewBuilder
@@ -150,85 +135,17 @@ extension MainView {
         .padding(.top, 80)
     }
 
-    // MARK: - Empty Detail
-
-    var emptyDetailPlaceholder: some View {
-        VStack(spacing: 22) {
-            QuernEmptyState(
-                systemImage: "square.stack.3d.up",
-                title: "Nothing selected",
-                message: "Capture a meeting, jot a note, or pick something from the sidebar.",
-                tint: .accent,
-                badgeSize: 80
-            )
-
-            HStack(spacing: 14) {
-                emptyCreateCard(kind: .meeting)
-                emptyCreateCard(kind: .note)
-                emptyCreateCard(kind: .article)
-            }
-            .padding(.top, 4)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.windowBackground)
-    }
-
-    func emptyCreateCard(kind: CreateKind) -> some View {
-        Button {
-            openCreateSheet(kind: kind)
-        } label: {
-            VStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(kind.accent.opacity(0.12))
-                        .frame(width: 48, height: 48)
-                    Image(systemName: kind.icon)
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(kind.accent)
-                }
-                Text(kind.title)
-                    .font(.headline)
-                Text(kind.subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 140)
-            }
-            .padding(20)
-            .frame(width: 180, height: 160)
-            .background(Color.primary.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(kind.accent.opacity(0.18), lineWidth: 1)
-            )
-        }
-        .buttonStyle(.plain)
-    }
-
     // MARK: - Toolbar
 
     @ToolbarContentBuilder
     var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .navigation) {
-            Button {
-                withAnimation {
-                    columnVisibility = columnVisibility == .detailOnly ? .all : .detailOnly
-                }
-            } label: {
-                Image(systemName: "sidebar.left")
-            }
-            .help("Toggle Sidebar")
-        }
-
         ToolbarItem(placement: .automatic) {
             Button {
-                openCreateSheet(kind: .meeting)
+                openCreateSheet(kind: .note)
             } label: {
-                Label("New", systemImage: "plus")
+                Label("New note", systemImage: "square.and.pencil")
             }
-            .keyboardShortcut("n", modifiers: .command)
-            .help("Create meeting or note (⌘N)")
+            .help("New note")
         }
     }
 
@@ -245,42 +162,8 @@ extension MainView {
             .help("Return to the current list")
         }
 
-        // Editable title in toolbar centre
         ToolbarItem(placement: .principal) {
-            TextField("Title", text: Binding(
-                get: { selectedMeeting?.title ?? "" },
-                set: { selectedMeeting?.title = $0; saveMeeting() }
-            ))
-            .font(.headline)
-            .multilineTextAlignment(.center)
-            .textFieldStyle(.plain)
-            .frame(maxWidth: 340)
-        }
-
-        // Recording status indicator — always has a frame to avoid zero-size warning
-        ToolbarItem(placement: .status) {
-            HStack(spacing: 6) {
-                if isRecording {
-                    Circle()
-                        .fill(.red)
-                        .frame(width: 7, height: 7)
-                        .overlay(
-                            Circle().stroke(.red.opacity(0.3), lineWidth: 4)
-                                .scaleEffect(1.6)
-                                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: isRecording)
-                        )
-                    Text(formattedDuration(recordingSeconds))
-                        .font(.system(.callout, design: .monospaced).weight(.semibold))
-                        .foregroundStyle(.red)
-                        .frame(minWidth: 44)
-                } else {
-                    Text(statusMessage)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .frame(minWidth: 44)
-                }
-            }
-            .frame(minWidth: 60)
+            Text(selectedMeeting?.title ?? "").font(.headline).lineLimit(1)
         }
 
         // Export & Record / Note actions
@@ -299,6 +182,10 @@ extension MainView {
                         Label("Add URL…", systemImage: "link.badge.plus")
                     }
                     .disabled(isImportingUrl)
+                    if (m.groupName?.isEmpty ?? true), !m.transcript.isEmpty {
+                        Button("Suggest folder", systemImage: "folder.badge.questionmark") { generateGroupSuggestion(for: m) }
+                            .disabled(isSuggestingGroup)
+                    }
                     Divider()
                     Button {
                         openExportSheet(meeting: m)
@@ -318,9 +205,9 @@ extension MainView {
                         Label("Send to Notion", systemImage: "square.inset.filled")
                     }
                     .disabled(!IntegrationsConfigManager.shared.config.notion.isConfigured)
-                    .help(IntegrationsConfigManager.shared.config.obsidian.isConfigured
-                          ? "Write Markdown into your Obsidian vault"
-                          : "Enable and pick a vault in Settings → Integrations")
+                    .help(IntegrationsConfigManager.shared.config.notion.isConfigured
+                          ? "Append this item to your Notion page"
+                          : "Connect Notion in Settings → Integrations")
                     if let folder = m.groupName, !folder.isEmpty {
                         Divider()
                         Button {
@@ -341,9 +228,9 @@ extension MainView {
                         .disabled(!IntegrationsConfigManager.shared.config.obsidian.isConfigured)
                     }
                 } label: {
-                    Label("Export", systemImage: "square.and.arrow.up")
+                    Label("More", systemImage: "ellipsis.circle")
                 }
-                .help("Export Markdown or send to Obsidian")
+                .help("Attachments, exports, and item actions")
             }
 
             if selectedMeeting != nil {
@@ -397,6 +284,10 @@ extension MainView {
 
     /// Open create sheet; kind is owned entirely by the sheet view.
     func openCreateSheet(kind: CreateKind) {
+        if kind == .meeting, recordingSession.isBusy {
+            showRecordingSession()
+            return
+        }
         createSheetRequest = CreateSheetRequest(kind: kind)
     }
 }

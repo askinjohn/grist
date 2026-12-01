@@ -1,5 +1,17 @@
 import Foundation
 
+enum LiveTranscriptionError: LocalizedError {
+    case unavailable
+    case recognitionFailed(Int32)
+
+    var errorDescription: String? {
+        switch self {
+        case .unavailable: "Whisper or its model is unavailable"
+        case .recognitionFailed(let code): "Whisper exited with status \(code)"
+        }
+    }
+}
+
 class WhisperTranscriber: @unchecked Sendable {
     static let shared = WhisperTranscriber()
 
@@ -121,6 +133,16 @@ class WhisperTranscriber: @unchecked Sendable {
             return "[Error: FFmpeg succeeded but WAV file is missing]"
         }
 
+        if UserDefaults.standard.string(forKey: "finalTranscriptEngine") == "fluidAudio" {
+            do {
+                return try await NativeSpeechBackend.shared.transcribe(wavURL)
+            } catch is CancellationError {
+                return "[Error: Transcription cancelled]"
+            } catch {
+                QuernLog.log("[NativeSpeech] native transcription failed; falling back to Whisper")
+            }
+        }
+
         guard let finalModel = resolveModelPath() else {
             return "[Error: Whisper model not found]"
         }
@@ -156,35 +178,33 @@ class WhisperTranscriber: @unchecked Sendable {
     }
 
     /// Transcribe a short WAV/audio chunk for live transcription (no meeting merge).
-    func transcribeChunk(wavURL: URL, preferFastModel: Bool = true) async -> String? {
-        guard FileManager.default.fileExists(atPath: wavURL.path) else { return nil }
+    func transcribeChunk(wavURL: URL, preferFastModel: Bool = true) async throws -> String? {
+        guard FileManager.default.fileExists(atPath: wavURL.path) else { throw CocoaError(.fileNoSuchFile) }
         let size = (try? FileManager.default.attributesOfItem(atPath: wavURL.path))?[.size] as? Int64 ?? 0
-        guard size > 1000 else { return nil }
+        guard size > 1000 else { throw CocoaError(.fileReadCorruptFile) }
 
-        guard let binary = resolveBinaryPath() else { return nil }
+        guard let binary = resolveBinaryPath() else { throw LiveTranscriptionError.unavailable }
         guard let model = preferFastModel ? resolveFastModelPath() ?? resolveModelPath() : resolveModelPath() else {
-            return nil
+            throw LiveTranscriptionError.unavailable
         }
 
         let txtURL = URL(fileURLWithPath: wavURL.path + ".txt")
         try? FileManager.default.removeItem(at: txtURL)
 
-        let ok = await runProcess(
+        defer { try? FileManager.default.removeItem(at: txtURL) }
+        let result = await runProcessCapturing(
             executable: binary,
             arguments: ["-m", model, "-f", wavURL.path, "-nt", "-otxt"]
         )
-        guard ok, FileManager.default.fileExists(atPath: txtURL.path) else { return nil }
-
-        defer { try? FileManager.default.removeItem(at: txtURL) }
-        let text = (try? String(contentsOf: txtURL, encoding: .utf8))?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let text, !text.isEmpty else { return nil }
-        // Filter whisper hallucinations on silence
-        let lowered = text.lowercased()
-        if lowered == "you" || lowered == "thank you." || lowered == "thanks for watching." {
-            return nil
+        guard result.exitCode == 0 else {
+            throw LiveTranscriptionError.recognitionFailed(result.exitCode)
         }
-        return text
+        guard FileManager.default.fileExists(atPath: txtURL.path) else { throw CocoaError(.fileNoSuchFile) }
+
+        let text = try String(contentsOf: txtURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        return LiveTranscriptText.speechOnly(text)
     }
 
     /// Extract a mono 16 kHz WAV window from a (possibly still-growing) recording file.
@@ -207,6 +227,29 @@ class WhisperTranscriber: @unchecked Sendable {
             "-ac", "1",
             outputURL.path
         ]
+        return await runProcess(executable: ffmpegPath, arguments: args)
+    }
+
+    /// Extract and mix microphone + system audio for the same live window, matching final transcription.
+    func extractChunkWAV(
+        from sourceURLs: [URL],
+        startSeconds: Double,
+        durationSeconds: Double,
+        to outputURL: URL
+    ) async -> Bool {
+        let sources = sourceURLs.filter { FileManager.default.fileExists(atPath: $0.path) }
+        guard !sources.isEmpty else { return false }
+        guard sources.count > 1 else {
+            return await extractChunkWAV(from: sources[0], startSeconds: startSeconds,
+                                         durationSeconds: durationSeconds, to: outputURL)
+        }
+
+        try? FileManager.default.removeItem(at: outputURL)
+        let start = max(0, startSeconds)
+        let duration = max(0.5, durationSeconds)
+        var args = ["-y", "-nostdin", "-ss", String(format: "%.2f", start), "-t", String(format: "%.2f", duration)]
+        for source in sources { args += ["-i", source.path] }
+        args += ["-filter_complex", "amix=inputs=\(sources.count):duration=longest", "-ar", "16000", "-ac", "1", outputURL.path]
         return await runProcess(executable: ffmpegPath, arguments: args)
     }
 

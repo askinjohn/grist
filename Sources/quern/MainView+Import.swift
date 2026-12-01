@@ -13,25 +13,20 @@ extension MainView {
         isSuggestingGroup = true
         
         Task {
-            let prompt = "Based on this meeting transcript, which of these folders does it belong in? Folders: [\(f)]. If none fit perfectly, suggest a new short folder name (1-3 words) based on the project/topic. Respond ONLY with the folder name.\n\nTranscript: \(String(meeting.transcript.prefix(1500)))"
-            
+            defer { isSuggestingGroup = false }
+            let prompt = "Choose a short folder name for this meeting from: \(f). If none fits, suggest one. Return only the name.\n\n\(String(meeting.transcript.prefix(1500)))"
             do {
-                let msg = OllamaClient.OllamaChatMessage(role: "user", content: prompt)
-                let resp = try await OllamaClient.shared.chat(messages: [msg], model: "gemma2:2b")
-                
-                let cleaned = resp.content.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\"", with: "")
-                if !cleaned.isEmpty {
-                    await MainActor.run {
-                        self.suggestedGroup = cleaned
-                        self.isSuggestingGroup = false
-                    }
-                }
+                let response = try await ollama.chat(messages: [.init(role: "user", content: prompt)], model: AIConfigManager.shared.modelName(for: .organize), role: .organize)
+                let name = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: "\"", with: "")
+                guard selectedMeeting?.id == meeting.id, !name.isEmpty, name.count <= 80, !name.contains("\n") else { return }
+                suggestedGroup = name
             } catch {
-                await MainActor.run { self.isSuggestingGroup = false }
+                statusMessage = "Couldn’t suggest a folder. Try again later."
             }
         }
     }
-    
+
     func logImport(_ msg: String) {
         let path = "/tmp/grist_import.log"
         if let handle = FileHandle(forWritingAtPath: path) {
@@ -43,43 +38,8 @@ extension MainView {
         }
     }
     
-    /// Pull http(s) URLs from a paste — newlines, spaces, commas, or embedded in text.
     static func parseImportURLs(from raw: String) -> [String] {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return [] }
-
-        var found: [String] = []
-        var seen = Set<String>()
-
-        if let regex = try? NSRegularExpression(pattern: #"https?://[^\s<>\"'`\[\]{}|\\^]+"#, options: .caseInsensitive) {
-            let ns = trimmed as NSString
-            let matches = regex.matches(in: trimmed, range: NSRange(location: 0, length: ns.length))
-            for m in matches {
-                var s = ns.substring(with: m.range)
-                // Strip trailing punctuation common in pasted lists
-                while let last = s.last, ".,;:)]}>\"'".contains(last) {
-                    s.removeLast()
-                }
-                s = s.replacingOccurrences(of: "&amp;", with: "&")
-                guard let url = URL(string: s), url.scheme != nil, url.host != nil else { continue }
-                if seen.insert(s).inserted {
-                    found.append(s)
-                }
-            }
-        }
-
-        // Single bare URL without scheme (rare)
-        if found.isEmpty {
-            let one = trimmed.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).map(String.init)
-            for line in one {
-                var s = line
-                if !s.contains("://") { s = "https://\(s)" }
-                if let url = URL(string: s), url.host != nil, seen.insert(s).inserted {
-                    found.append(s)
-                }
-            }
-        }
-        return found
+        ImportURLParser.parse(raw)
     }
 
     /// Pick local .md / .txt / .pdf files and append their text into the open note/meeting body.

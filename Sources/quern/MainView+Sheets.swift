@@ -546,41 +546,29 @@ extension MainView {
     }
 
     var sidebarFooter: some View {
-        HStack(spacing: 10) {
-            Button {
-                openImportSheet(appendToCurrent: false)
-            } label: {
-                Label(isImportingUrl ? "Importing…" : "Import URL", systemImage: "link")
-                    .font(.system(size: 12, weight: .medium))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                    .background(Color.primary.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        HStack(spacing: 12) {
+            Button { openCreateSheet(kind: .meeting) } label: {
+                Label("Record meeting", systemImage: "record.circle")
+                    .font(.callout).frame(maxWidth: .infinity, alignment: .leading)
             }
             .buttonStyle(.plain)
-            .disabled(isImportingUrl)
-            .help("Import as new note(s). Open an item and use Add URL to append.")
-
-            if isImportingUrl {
-                ProgressView()
-                    .controlSize(.small)
+            .disabled(recordingSession.isBusy)
+            Menu {
+                Button("Import links…", systemImage: "link") { openImportSheet(appendToCurrent: false) }
+                    .disabled(isImportingUrl)
+                Button(isOrganizing ? "Organizing…" : "Organize library", systemImage: "sparkles.rectangle.stack") {
+                    runAutoOrganize()
+                }
+                .disabled(isOrganizing || itemsNeedingOrganize.isEmpty)
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .accessibilityLabel("Library actions")
+            Button { showingSettingsSheet = true } label: {
+                Image(systemName: "gearshape").foregroundStyle(.secondary)
             }
-
-            Button {
-                showingSettingsSheet = true
-            } label: {
-                Image(systemName: "gearshape")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 34, height: 34)
-                    .background(Color.primary.opacity(0.05))
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .help("Settings")
+            .buttonStyle(.plain).help("Settings").accessibilityLabel("Settings")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, 16).padding(.vertical, 16)
         .background(.bar)
     }
 
@@ -609,6 +597,7 @@ extension MainView {
                     .frame(width: 16)
                     .foregroundStyle(selected ? (filter == .askEverything || filter == .tasks ? .purple : Color.accentColor) : .secondary)
                 Text(filter.label)
+                    .foregroundStyle(.primary)
                     .font(.callout.weight(selected ? .semibold : .regular))
                 Spacer()
                 if filter != .askEverything {

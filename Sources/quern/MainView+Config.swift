@@ -111,20 +111,6 @@ extension MainView {
             .sorted { $0.timestamp > $1.timestamp }
     }
 
-    /// Items with no folder — shown under Today / Yesterday outside the accordion.
-    var unfiledMeetingsForSidebar: [Meeting] {
-        meetings
-            .filter { ($0.groupName ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
-            .filter { m in
-                switch libraryFilter {
-                case .meetings: return !m.isNoteType
-                case .notes: return m.isNoteType
-                case .unfiled, .all: return true
-                case .today, .askEverything, .tasks: return false
-                }
-            }
-    }
-
     func isFolderExpanded(_ name: String) -> Binding<Bool> {
         Binding(
             get: { expandedFolders.contains(name) },
@@ -159,6 +145,7 @@ extension MainView {
                     .foregroundStyle(isFocused || isDropTarget || expandedFolders.contains(name) ? Color.accentColor : .secondary)
                     .frame(width: 16)
                 Text(name)
+                    .foregroundStyle(.primary)
                     .font(.callout.weight(isFocused || expandedFolders.contains(name) ? .semibold : .regular))
                     .lineLimit(1)
                 Spacer()

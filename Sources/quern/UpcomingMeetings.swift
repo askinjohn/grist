@@ -22,6 +22,7 @@ import EventKit
         TodayWidgetSnapshot.publish(database: Database.shared)
     }
     func refresh() {
+        guard !PreviewLibrary.isEnabled else { events = []; status = "No upcoming meetings"; return }
         guard enabled else { events = []; return }
         guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
             events = []
@@ -47,7 +48,9 @@ struct UpcomingMeetingsView: View {
                 if calendar.enabled { Button("Refresh") { calendar.refresh() } }
                 else { Button("Connect Calendar") { Task { await calendar.connect() } } }
             }
-            Text(calendar.status).font(.caption).foregroundStyle(.secondary)
+            if calendar.enabled || PreviewLibrary.isEnabled {
+                Text(calendar.status).font(.caption).foregroundStyle(.secondary)
+            }
             ForEach(Array(calendar.events.prefix(8).enumerated()), id: \.offset) { _, event in
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
@@ -89,7 +92,9 @@ struct SearchDataSettings: View {
                 GroupBox("Calendar") {
                     VStack(alignment: .leading, spacing: 12) {
                         Text("Show events from calendars configured on this Mac. Quern reads events and does not modify them.")
-                        Text(calendar.status).font(.caption).foregroundStyle(.secondary)
+                        if calendar.enabled || PreviewLibrary.isEnabled {
+                Text(calendar.status).font(.caption).foregroundStyle(.secondary)
+            }
                         if calendar.enabled { Button("Disconnect Calendar") { calendar.disconnect() } }
                         else { Button("Connect Calendar") { Task { await calendar.connect() } } }
                     }.padding(8).frame(maxWidth: .infinity, alignment: .leading)

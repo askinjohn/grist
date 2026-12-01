@@ -2,7 +2,7 @@ import Foundation
 
 /// Old sessions remain available even when the next capture fails to start.
 enum RecordingArchive {
-    static let filenames = ["mic.m4a", "system.wav", "mono.wav", "mono.wav.txt", "raw.m4a"]
+    static let filenames = ["mic.m4a", "system.wav", "mono.wav", "mono.wav.txt", "raw.m4a", "speaker-transcript.json", "live-draft.txt"]
 
     static func preservePreviousSession(in folder: URL) throws {
         let fm = FileManager.default

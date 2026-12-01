@@ -79,8 +79,8 @@ extension MainView {
         guard !q.isEmpty else { return }
         let section = SearchEvidence.match(m, query: q)?.section
         if m.isNoteType {
-            selectedTab = section == "summary" ? "summary" : "notes"
-            noteShowPreview = m.manualNotes.count > 400 || section == "transcript"
+            selectedTab = section == "transcript" ? "transcript" : (section == "summary" ? "summary" : "notes")
+            noteShowPreview = m.manualNotes.count > 400
         } else {
             selectedTab = ["summary", "notes", "transcript"].contains(section ?? "")
                 ? section! : (m.summary.isEmpty ? "transcript" : "summary")
@@ -101,43 +101,4 @@ extension MainView {
         }
     }
 
-    /// Unfiled (or filter-scoped) items for the sidebar timeline. Folder contents live in the accordion.
-    var groupedMeetings: [MeetingGroup] {
-        if focusedFolder != nil {
-            return timeGrouped(filteredMeetings, headerPrefix: nil)
-        }
-        // Prefer unfiled-only timeline; accordion owns folder files.
-        switch libraryFilter {
-        case .all, .unfiled:
-            return timeGrouped(unfiledMeetingsForSidebar, headerPrefix: nil)
-        case .meetings, .notes:
-            // Meetings/Notes filter: unfiled of that kind only (filed items under accordion)
-            return timeGrouped(unfiledMeetingsForSidebar, headerPrefix: nil)
-        case .today, .askEverything, .tasks:
-            return []
-        }
-    }
-
-    func timeGrouped(_ items: [Meeting], headerPrefix: String?) -> [MeetingGroup] {
-        let cal = Calendar.current
-        let now = Date()
-        var today: [Meeting] = [], yesterday: [Meeting] = [], week: [Meeting] = [], older: [Meeting] = []
-
-        for m in items {
-            let d = Date(timeIntervalSince1970: m.timestamp)
-            if cal.isDateInToday(d) { today.append(m) }
-            else if cal.isDateInYesterday(d) { yesterday.append(m) }
-            else if let diff = cal.dateComponents([.day], from: d, to: now).day, diff <= 7 { week.append(m) }
-            else { older.append(m) }
-        }
-
-        func grp(_ name: String, _ list: [Meeting]) -> MeetingGroup? {
-            guard !list.isEmpty else { return nil }
-            let title = headerPrefix.map { "\($0) · \(name)" } ?? name
-            return MeetingGroup(name: title, meetings: list.sorted { $0.timestamp > $1.timestamp })
-        }
-
-        return [grp("Today", today), grp("Yesterday", yesterday), grp("Last 7 Days", week), grp("Older", older)]
-            .compactMap { $0 }
-    }
 }
