@@ -5,7 +5,11 @@ import AVFoundation
 
 struct RootView: View {
     var body: some View {
-        MainView()
+        if PreviewLibrary.isEnabled {
+            MainView(previewScreen: .meetingChat)
+        } else {
+            MainView()
+        }
     }
 }
 
