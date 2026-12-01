@@ -214,7 +214,7 @@ struct MainView: View {
             do { try await Task.sleep(for: .seconds(5)) } catch { return }
             if !hasRunningBackgroundWork { statusMessage = "" }
         }
-        .frame(minWidth: 1000, minHeight: 620)
+        .frame(minWidth: showsContextualChat ? 1240 : 1000, minHeight: 620)
         .navigationTitle("")
         .toolbar { toolbarContent }
         .sheet(item: $createSheetRequest) { request in

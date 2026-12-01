@@ -4,19 +4,16 @@ import UniformTypeIdentifiers
 import AVFoundation
 
 extension MainView {
-    func contextualChatLayout<Content: View>(for meeting: Meeting, @ViewBuilder content: @escaping () -> Content) -> some View {
-        GeometryReader { geometry in
-            if showsContextualChat && geometry.size.width >= 760 {
-                HStack(spacing: 0) {
-                    content().frame(maxWidth: .infinity, maxHeight: .infinity)
-                    Divider()
-                    contextualChatColumn(for: meeting).frame(width: 320)
-                }
-            } else if showsContextualChat {
+    @ViewBuilder
+    func contextualChatLayout<Content: View>(for meeting: Meeting, content: Content) -> some View {
+        if showsContextualChat {
+            HSplitView {
+                content
                 contextualChatColumn(for: meeting)
-            } else {
-                content()
+                    .frame(minWidth: 300, idealWidth: 340, maxWidth: 420)
             }
+        } else {
+            content
         }
     }
 
