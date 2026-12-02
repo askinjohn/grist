@@ -43,11 +43,11 @@ struct WorkflowSettingsView: View {
                 // Section 1: Workflow
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("Final transcript", selection: $finalTranscriptEngine) {
-                        Text("Whisper").tag("whisper")
+                        Text("Whisper · Tamil + English").tag("whisper")
                         Text("FluidAudio · speaker labels (preview)").tag("fluidAudio")
                     }
                     if finalTranscriptEngine == "fluidAudio" {
-                        Text("Runs locally after Stop. Live captions use Whisper.")
+                        Text("Adds anonymous speaker labels, but Parakeet v3 does not support Tamil. Live captions use multilingual Whisper.")
                             .font(.caption).foregroundStyle(.secondary)
                         if speechModelsDownloaded {
                             Label("Models downloaded", systemImage: "checkmark.circle.fill")
@@ -66,6 +66,9 @@ struct WorkflowSettingsView: View {
                             }.disabled(preparingSpeechModels)
                         }
                         if !speechModelStatus.isEmpty { Text(speechModelStatus).font(.caption).textSelection(.enabled) }
+                    } else {
+                        Text("Uses multilingual Whisper with automatic language detection. Recommended for Tamil and English; speaker labels are unavailable.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .task(id: finalTranscriptEngine) {

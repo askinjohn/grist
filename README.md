@@ -87,6 +87,13 @@ transcription falls back to Whisper. Existing meetings can be processed through
 **Audio → Retry transcription from saved audio**, which replaces their transcript.
 The native backend is a preview; better accuracy than Whisper has not been established.
 
+For Tamil and English in the same meeting, choose **Whisper · Tamil + English**
+as the final transcript engine. Whisper uses automatic language detection and
+Quern prefers multilingual models for both live and final transcription. FluidAudio’s
+current Parakeet v3 speaker-label backend does not support Tamil; speaker labels
+are unavailable when Whisper is selected. Code-switching quality can vary with
+audio quality and should be reviewed against your own meetings.
+
 The isolated [audio benchmark](Tools/AudioBenchmark/README.md) documents the initial
 comparison and its limits. Model downloads, recordings, and private results stay
 outside Git.
