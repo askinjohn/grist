@@ -21,8 +21,6 @@ extension MainView {
             if let m = selectedMeeting {
                 noteMetadataBar(for: m)
             }
-            Divider()
-
             HStack(spacing: 12) {
                 Picker("", selection: $selectedTab) {
                     Text("Notes").tag("notes")
@@ -51,9 +49,7 @@ extension MainView {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
-            .background(.bar)
-
-            Divider()
+            .background(.background)
 
             if selectedTab == "notes" {
                 noteWritingSurface
@@ -134,8 +130,6 @@ extension MainView {
             .padding(.horizontal, 16)
             .padding(.vertical, 6)
 
-            Divider()
-
             Group {
                 if noteShowPreview { noteReadingView }
                 else { noteEditingView }
@@ -162,7 +156,6 @@ extension MainView {
                 }
             }
             .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 12)
-            Divider()
             if let meeting = selectedMeeting, !meeting.manualNotes.isEmpty {
                 let body = NotePresentation.readingBody(stripSourceHeader(from: meeting.manualNotes), title: meeting.title)
                 MarkdownView(markdown: body, bodyFontSize: 16, contentPadding: 24)
@@ -192,12 +185,6 @@ extension MainView {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-
-            Rectangle()
-                .fill(Color.primary.opacity(0.06))
-                .frame(height: 1)
-                .padding(.horizontal, 28)
-                .padding(.bottom, 4)
 
             ZStack(alignment: .topLeading) {
                 if (selectedMeeting?.manualNotes ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

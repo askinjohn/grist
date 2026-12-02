@@ -268,7 +268,7 @@ struct ChatView: View {
         .padding(.vertical, 10)
         .frame(maxWidth: 1000)
         .frame(maxWidth: .infinity)
-        .background(.bar)
+        .background(.background)
     }
 
     @ViewBuilder
@@ -313,7 +313,6 @@ struct ChatView: View {
     @ViewBuilder
     private var chatComposer: some View {
         VStack(spacing: 0) {
-            Divider()
             HStack(alignment: .bottom, spacing: 12) {
                 TextField(composerPlaceholder, text: $inputText, axis: .vertical)
                     .textFieldStyle(.plain)
@@ -353,7 +352,7 @@ struct ChatView: View {
             .padding(.vertical, 12)
             .frame(maxWidth: chatColumnMax)
             .frame(maxWidth: .infinity)
-            .background(.bar)
+            .background(.background)
         }
     }
 
@@ -372,7 +371,6 @@ struct ChatView: View {
                     }
             }
             .padding(10)
-            Divider()
             if filteredConversations.isEmpty {
                 Text(threadSearch.isEmpty ? "No chats yet" : "No matches")
                     .font(.callout)
@@ -441,12 +439,10 @@ struct ChatView: View {
                                     Label("Delete", systemImage: "trash")
                                 }
                             }
-                            Divider().padding(.leading, 40)
                         }
                     }
                 }
             }
-            Divider()
             Button {
                 startNewChat()
                 showingThreadPicker = false

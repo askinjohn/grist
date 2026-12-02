@@ -44,7 +44,6 @@ extension MainView {
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
 
-            Divider()
             if libraryFilter == .tasks && !isSearching {
                 ContentUnavailableView("Tasks", systemImage: "checklist")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -61,16 +60,20 @@ extension MainView {
                         Section {
                             libraryRows(section.items)
                         } header: {
-                            if !section.title.isEmpty { Text(section.title) }
+                            if !section.title.isEmpty {
+                                Text(section.title)
+                                    .listSectionSeparator(.hidden, edges: .all)
+                                    .listRowSeparator(.hidden, edges: .all)
+                            }
                         }
                     }
                 }
-                .listStyle(.inset)
+                .listStyle(.plain)
+                .listSectionSeparator(.hidden)
                 .scrollContentBackground(.hidden)
             }
         }
         .background(.background)
-        .overlay(alignment: .trailing) { Divider() }
     }
 
     var libraryBrowserTitle: String {
@@ -98,7 +101,6 @@ extension MainView {
                 .accessibilityLabel("Sort library")
             }
             .padding(.horizontal, 24).padding(.vertical, 18)
-            Divider()
             if filteredMeetings.isEmpty {
                 ContentUnavailableView {
                     Label(isSearching ? "No results" : "No items yet", systemImage: isSearching ? "magnifyingglass" : "tray")
@@ -122,12 +124,17 @@ extension MainView {
                             Section {
                                 libraryRows(section.items)
                             } header: {
-                                if !section.title.isEmpty { Text(section.title) }
+                                if !section.title.isEmpty {
+                                    Text(section.title)
+                                        .listSectionSeparator(.hidden, edges: .all)
+                                        .listRowSeparator(.hidden, edges: .all)
+                                }
                             }
                         }
                     }
                 }
-                .listStyle(.inset)
+                .listStyle(.plain)
+                .listSectionSeparator(.hidden)
                 .scrollContentBackground(.hidden)
                 .padding(.horizontal, 10)
             }

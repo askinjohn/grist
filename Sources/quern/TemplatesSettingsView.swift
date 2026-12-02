@@ -67,10 +67,6 @@ struct TemplatesSettingsView: View {
             .frame(maxHeight: .infinity)
             .background(Color.primary.opacity(0.04))
 
-            Rectangle()
-                .fill(Color.primary.opacity(0.08))
-                .frame(width: 1)
-
             // Detail / editor
             VStack(alignment: .leading, spacing: 14) {
                 if selectedTemplateId != nil {

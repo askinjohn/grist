@@ -64,7 +64,6 @@ struct IntegrationsSettingsView: View {
                 .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider()
             HStack(spacing: 12) {
                 if !message.isEmpty {
                     Text(message).font(.caption).foregroundStyle(.secondary).lineLimit(2)

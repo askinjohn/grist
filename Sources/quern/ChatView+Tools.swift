@@ -61,7 +61,7 @@ extension ChatView {
                 }.disabled(isThinking)
                 if !indexStatus.isEmpty { Text(indexStatus).font(.caption).textSelection(.enabled) }
                 if !retrievalStatus.isEmpty { Text(retrievalStatus).font(.caption).foregroundStyle(.orange) }
-            }.padding(.horizontal, 20).padding(.vertical, 8).frame(maxWidth: 1000).frame(maxWidth: .infinity).background(.bar)
+            }.padding(.horizontal, 20).padding(.vertical, 8).frame(maxWidth: 1000).frame(maxWidth: .infinity).background(.background)
         } else if case .item(let item) = scope, showsItemScope {
             Text("Scope: \(item.title)").font(.caption).padding(8)
         }

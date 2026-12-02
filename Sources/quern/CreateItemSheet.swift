@@ -40,7 +40,6 @@ struct CreateItemSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             QuernSheetHeader(title: kind == .article ? "Import links" : "New \(kind.title.lowercased())",
                              systemImage: kind.icon, onClose: onCancel)
-            Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     Picker("Create", selection: $kind) {

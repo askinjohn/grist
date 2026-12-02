@@ -206,7 +206,7 @@ struct MainView: View {
                     Button("Dismiss", systemImage: "xmark") { statusMessage = "" }
                         .labelStyle(.iconOnly).buttonStyle(.plain)
                 }
-                .padding(.horizontal, 20).padding(.vertical, 9).background(.bar)
+                .padding(.horizontal, 20).padding(.vertical, 9).background(.background)
             }
         }
         .task(id: statusMessage) {

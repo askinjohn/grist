@@ -34,9 +34,6 @@ struct AIModelsSettingsView: View {
                     VStack(spacing: 0) {
                         ForEach(AIRole.allCases) { role in
                             roleRow(role)
-                            if role != AIRole.allCases.last {
-                                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 1)
-                            }
                         }
                     }
                     .background(Color.primary.opacity(0.04))

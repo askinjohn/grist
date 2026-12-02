@@ -42,8 +42,7 @@ struct RecordingSessionBanner: View {
                 }
             }
             .padding(.horizontal, 20).padding(.vertical, 10)
-            .background(.bar)
-            .overlay(alignment: .bottom) { Divider() }
+            .background(.background)
         } else if let failure = session.failure {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
@@ -86,7 +85,6 @@ struct LiveTranscriptView: View {
                 }
             }
             .padding(.horizontal, 24).padding(.vertical, 12)
-            Divider()
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {

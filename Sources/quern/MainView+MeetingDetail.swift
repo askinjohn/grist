@@ -21,8 +21,6 @@ extension MainView {
             if let m = selectedMeeting {
                 metadataBar(for: m)
             }
-            Divider()
-
             HStack(spacing: 12) {
                 Picker("", selection: $selectedTab) {
                     Text("Summary").tag("summary")
@@ -47,9 +45,7 @@ extension MainView {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 10)
-            .background(.bar)
-
-            Divider()
+            .background(.background)
 
             if let suggestion = suggestedGroup, (selectedMeeting?.groupName?.isEmpty ?? true) {
                 HStack {
@@ -174,12 +170,10 @@ extension MainView {
                     ForEach(customTemplates) { Text($0.name).tag($0.name) }
                 }
                 Toggle("Summarize after recording", isOn: $autoEnhance)
-                Divider()
                 Button("Extract tasks", systemImage: "checklist") { extractTasksFromCurrent() }
                     .disabled(isExtractingTasks || !meetingHasEnhanceableContent)
                 Button("Suggest a title", systemImage: "textformat") { generateAutoTitle(force: true) }
                     .disabled(!meetingHasEnhanceableContent)
-                Divider()
                 Button("AI settings…", systemImage: "cpu") { showingSettingsSheet = true }
             } label: { Image(systemName: "slider.horizontal.3") }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()

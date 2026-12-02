@@ -183,7 +183,6 @@ extension MainView {
                 } label: {
                     Label("Export folder as Markdown…", systemImage: "square.and.arrow.up")
                 }
-                Divider()
                 Button {
                     beginRenameFolder(name)
                 } label: {
@@ -292,7 +291,6 @@ extension MainView {
                         _ = acceptDrop([meeting.id], toFolder: nil)
                     }
                     if !folders.isEmpty {
-                        Divider()
                         ForEach(folders.sorted(), id: \.self) { name in
                             Button(name) {
                                 _ = acceptDrop([meeting.id], toFolder: name)
@@ -434,8 +432,6 @@ extension MainView {
                 tint: .blue,
                 onClose: { showingImportUrlAlert = false }
             )
-            Divider()
-
             VStack(alignment: .leading, spacing: 18) {
                 if canAppend {
                     QuernLabeledField(label: "Destination") {
@@ -674,8 +670,6 @@ extension MainView {
                 tint: .orange,
                 onClose: { showingHealthSheet = false }
             )
-            Divider()
-
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     if let report = healthReport {

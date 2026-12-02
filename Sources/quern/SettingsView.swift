@@ -24,12 +24,10 @@ struct SettingsView: View {
                     }.buttonStyle(.plain)
                 }
                 Spacer()
-            }.padding(16).frame(width: 190).background(.bar)
-            Divider()
+            }.padding(16).frame(width: 190).background(Color.primary.opacity(0.025))
             VStack(alignment: .leading, spacing: 0) {
                 Text(tabs[selectedTab].0).font(.title2.weight(.semibold))
                     .padding(20).padding(.trailing, 30)
-                Divider()
                 Group {
                     switch selectedTab {
                     case 0: WorkflowSettingsView()

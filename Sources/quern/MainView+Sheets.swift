@@ -29,8 +29,6 @@ extension MainView {
                 tint: .blue,
                 onClose: { showingExportOptionsSheet = false }
             )
-            Divider()
-
             VStack(alignment: .leading, spacing: 16) {
                 Text("Choose what goes into the file. Empty sections are skipped automatically.")
                     .font(.callout)
@@ -38,28 +36,24 @@ extension MainView {
 
                 VStack(alignment: .leading, spacing: 0) {
                     exportToggle("Metadata (type, date, folder)", isOn: $exportOptions.includeMetadata, enabled: true)
-                    Divider().padding(.leading, 16)
                     exportToggle(
                         "AI Summary",
                         isOn: $exportOptions.includeSummary,
                         enabled: isFolder || (availability?.hasSummary ?? true),
                         emptyHint: !(availability?.hasSummary ?? true) && !isFolder
                     )
-                    Divider().padding(.leading, 16)
                     exportToggle(
                         "Notes / article body",
                         isOn: $exportOptions.includeNotes,
                         enabled: isFolder || (availability?.hasNotes ?? true),
                         emptyHint: !(availability?.hasNotes ?? true) && !isFolder
                     )
-                    Divider().padding(.leading, 16)
                     exportToggle(
                         "Transcript / captions",
                         isOn: $exportOptions.includeTranscript,
                         enabled: isFolder || (availability?.hasTranscript ?? true),
                         emptyHint: !(availability?.hasTranscript ?? true) && !isFolder
                     )
-                    Divider().padding(.leading, 16)
                     exportToggle(
                         "Source links",
                         isOn: $exportOptions.includeSources,
@@ -186,8 +180,6 @@ extension MainView {
                 onClose: { showingFolderSummarizeSheet = false },
                 closeDisabled: isFolderSummarizing
             )
-            Divider()
-
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("Collect blogs, videos, meetings, and notes into one summary. Pick a style or write your own specs.")
@@ -393,8 +385,6 @@ extension MainView {
                     folderPendingDelete = nil
                 }
             )
-            Divider()
-
             VStack(alignment: .leading, spacing: 16) {
                 if count == 0 {
                     QuernInfoCard(tint: .orange) {
@@ -499,8 +489,6 @@ extension MainView {
                 tint: .purple,
                 onClose: { showingOrganizeReport = false }
             )
-            Divider()
-
             if organizeReportLines.isEmpty {
                 QuernEmptyState(
                     systemImage: "checkmark.circle",
@@ -569,7 +557,7 @@ extension MainView {
             .buttonStyle(.plain).help("Settings").accessibilityLabel("Settings")
         }
         .padding(.horizontal, 16).padding(.vertical, 16)
-        .background(.bar)
+        .background(.background)
     }
 
     func libraryFilterRow(_ filter: LibraryFilter) -> some View {
@@ -635,9 +623,7 @@ extension MainView {
             .padding(.vertical, 10)
             .frame(maxWidth: 1000)
             .frame(maxWidth: .infinity)
-            .background(.bar)
-
-            Divider()
+            .background(.background)
 
             ChatView(
                 scope: .global,

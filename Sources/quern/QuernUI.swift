@@ -90,7 +90,6 @@ struct QuernSheetFooter<Leading: View, Trailing: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Divider()
             HStack(spacing: 12) {
                 leading()
                 Spacer()

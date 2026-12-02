@@ -272,14 +272,12 @@ struct MarkdownFormatToolbar: View {
                 fmtButton("italic", help: "Italic (wrap *)", cmd: .italic)
                 fmtButton("strikethrough", help: "Strikethrough", cmd: .strikethrough)
             }
-            Divider().frame(height: 18).padding(.horizontal, 4)
             group {
                 fmtButton("textformat.size", help: "Heading", cmd: .heading)
                 fmtButton("list.bullet", help: "Bullet list", cmd: .bullet)
                 fmtButton("list.number", help: "Numbered list", cmd: .numbered)
                 fmtButton("checklist", help: "Checklist", cmd: .checkbox)
             }
-            Divider().frame(height: 18).padding(.horizontal, 4)
             group {
                 fmtButton("text.quote", help: "Quote", cmd: .quote)
                 fmtButton("chevron.left.forwardslash.chevron.right", help: "Inline code", cmd: .code)

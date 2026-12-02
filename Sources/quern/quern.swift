@@ -18,7 +18,10 @@ struct QuernApp: App {
         NSApplication.shared.setActivationPolicy(.regular)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
             NSApplication.shared.activate(ignoringOtherApps: true)
-            NSApplication.shared.windows.first?.makeKeyAndOrderFront(nil)
+            if let window = NSApplication.shared.windows.first {
+                window.titlebarSeparatorStyle = .none
+                window.makeKeyAndOrderFront(nil)
+            }
         }
         DispatchQueue.main.async {
             if !PreviewLibrary.isEnabled {
@@ -111,7 +114,6 @@ struct QuernApp: App {
                 NSApp.activate(ignoringOtherApps: true)
                 NotificationCenter.default.post(name: .showQuernWindowRequested, object: nil)
             }
-            Divider()
         } else if recordingStatus.hasDetectedMeeting {
             Text("\(recordingStatus.detectedMeetingApp) looks active")
                 .foregroundStyle(.secondary)
@@ -131,7 +133,6 @@ struct QuernApp: App {
             Button("Not now") {
                 MeetingDetector.shared.dismissCurrentPrompt()
             }
-            Divider()
         }
 
         Button("New Meeting") {
@@ -145,7 +146,6 @@ struct QuernApp: App {
             NotificationCenter.default.post(name: .newMeetingRequested, object: CreateKind.note.rawValue)
         }
 
-        Divider()
 
         Button("Settings...") {
             NSApp.activate(ignoringOtherApps: true)
@@ -153,7 +153,6 @@ struct QuernApp: App {
         }
         .keyboardShortcut(",")
 
-        Divider()
 
         Button("Quit Quern") {
             MeetingDetector.shared.stop()

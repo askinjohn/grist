@@ -414,7 +414,6 @@ private struct LiveRecordingCard: View {
                 Button("Hide", action: hide)
                     .buttonStyle(.plain)
             }
-            Divider()
             ScrollView {
                 Text(transcription.liveText.isEmpty
                      ? (transcription.lastError.isEmpty ? "Listening…" : transcription.lastError)

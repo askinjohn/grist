@@ -82,6 +82,7 @@ extension MainView {
             // list whenever its structural scope changes so it cannot keep that state.
             .id(sidebarListContentIdentity)
             .listStyle(.sidebar)
+            .listSectionSeparator(.hidden)
         }
         .navigationTitle("Quern")
         .safeAreaInset(edge: .bottom) {
@@ -192,8 +193,6 @@ extension MainView {
                 tint: .purple,
                 onClose: { showingNewTaskSheet = false }
             )
-            Divider()
-
             VStack(alignment: .leading, spacing: 18) {
                 QuernLabeledField(label: "Task") {
                     TextField("What needs doing?", text: $newTaskTitle)
@@ -268,8 +267,6 @@ extension MainView {
     var tasksDetailView: some View {
         VStack(alignment: .leading, spacing: 0) {
             taskPageHeader
-            Divider()
-
             if let task = selectedTask {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
@@ -310,8 +307,6 @@ extension MainView {
                     .buttonStyle(.bordered)
                 }
                 .padding(20)
-
-                Divider()
 
                 Form {
                     Section("Plan") {

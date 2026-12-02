@@ -35,8 +35,7 @@ extension MainView {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 11)
-            .background(.bar)
-            Divider()
+            .background(.background)
             ChatView(scope: .item(meeting), selectedModel: AIConfigManager.shared.modelName(for: .chat),
                      customModelName: "", showsItemScope: false)
                 .id("context-chat-\(meeting.id)")
@@ -98,7 +97,6 @@ extension MainView {
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .background(Color.purple.opacity(0.08))
-        .overlay(alignment: .bottom) { Divider() }
     }
 
     // MARK: - Shared chrome
@@ -211,7 +209,6 @@ extension MainView {
                         Button("Suggest folder", systemImage: "folder.badge.questionmark") { generateGroupSuggestion(for: m) }
                             .disabled(isSuggestingGroup)
                     }
-                    Divider()
                     Button {
                         openExportSheet(meeting: m)
                     } label: {
@@ -234,7 +231,6 @@ extension MainView {
                           ? "Append this item to your Notion page"
                           : "Connect Notion in Settings → Integrations")
                     if let folder = m.groupName, !folder.isEmpty {
-                        Divider()
                         Button {
                             openFolderSummarize(name: folder)
                         } label: {
