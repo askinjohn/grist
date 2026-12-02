@@ -27,8 +27,12 @@ struct SettingsView: View {
             }.padding(16).frame(width: 190).background(.bar)
             Divider()
             VStack(alignment: .leading, spacing: 0) {
-                Text(tabs[selectedTab].0).font(.title2.weight(.semibold))
-                    .padding(20).padding(.trailing, 30)
+                HStack {
+                    Text(tabs[selectedTab].0).font(.title2.weight(.semibold))
+                    Spacer()
+                    HowItWorksHelp(title: "Settings · \(tabs[selectedTab].0)", points: QuernHelpContent.settings(tabs[selectedTab].0))
+                }
+                .padding(20).padding(.trailing, 30)
                 Divider()
                 Group {
                     switch selectedTab {

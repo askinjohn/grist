@@ -20,11 +20,15 @@ extension MainView {
     var todayDetailView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("Today")
-                        .font(.largeTitle.weight(.bold))
-                    Text(Date.now.formatted(date: .complete, time: .omitted))
-                        .foregroundStyle(.secondary)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Today")
+                            .font(.largeTitle.weight(.bold))
+                        Text(Date.now.formatted(date: .complete, time: .omitted))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    HowItWorksHelp(title: "Today", points: QuernHelpContent.page("Today"))
                 }
 
                 if !overdueTasks.isEmpty {

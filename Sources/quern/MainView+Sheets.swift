@@ -623,6 +623,7 @@ extension MainView {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                HowItWorksHelp(title: "Ask everything", points: QuernHelpContent.page("Ask everything"))
                 Spacer()
                 Picker("", selection: $selectedModel) {
                     ForEach(presetModels, id: \.self) { m in Text(m).tag(m) }

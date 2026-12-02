@@ -503,7 +503,11 @@ extension MainView {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 if selectedTask != nil { Button("Back to tasks") { selectedTask = nil } }
-                Text("Tasks").font(.title2.weight(.semibold))
+                HStack {
+                    Text("Tasks").font(.title2.weight(.semibold))
+                    HowItWorksHelp(title: "Tasks", points: QuernHelpContent.page("Tasks"))
+                    Spacer()
+                }
                 Spacer()
                 Menu {
                     Button("Update Obsidian task list") {

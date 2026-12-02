@@ -28,6 +28,8 @@ extension MainView {
                 .pickerStyle(.segmented)
                 .frame(width: 320)
 
+                HowItWorksHelp(title: selectedTab.capitalized, points: QuernHelpContent.page(selectedTab.capitalized))
+
                 Spacer()
 
                 Button { showsContextualChat.toggle() } label: {
