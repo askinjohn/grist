@@ -34,6 +34,7 @@ extension MainView {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 340)
+                HowItWorksHelp(title: selectedTab.capitalized, points: QuernHelpContent.page(selectedTab.capitalized))
 
                 Spacer()
 

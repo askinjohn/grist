@@ -28,6 +28,7 @@ struct VoiceSettingsCard: View {
                     Text(SpeechService.voiceLabel(v)).tag(v.identifier)
                 }
             }
+            .help("Choose an installed macOS system voice for read aloud.")
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -38,6 +39,7 @@ struct VoiceSettingsCard: View {
                         .foregroundStyle(.secondary)
                 }
                 Slider(value: $speech.rate, in: 0.5...1.15, step: 0.05)
+                    .help("Adjust how quickly the system voice speaks.")
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -49,6 +51,7 @@ struct VoiceSettingsCard: View {
                         .foregroundStyle(.secondary)
                 }
                 Slider(value: $speech.pitch, in: 0.7...1.4, step: 0.05)
+                    .help("Adjust the pitch of the system voice.")
             }
 
             HStack {

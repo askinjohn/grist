@@ -47,6 +47,7 @@ struct WorkflowSettingsView: View {
                         Text("Whisper · multilingual").tag("whisper")
                         Text("FluidAudio · speaker labels (preview)").tag("fluidAudio")
                     }
+                    .help("Choose the engine for the final transcript after you stop recording. Live captions continue to use Whisper.")
                     if finalTranscriptEngine == "fluidAudio" {
                         Text("Adds anonymous speaker labels. Parakeet v3 supports 25 European languages, not Tamil; live captions use Whisper.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -136,11 +137,12 @@ struct WorkflowSettingsView: View {
                             Text("Ask first (recommended)").tag("prompt")
                             Text("Auto-start recording").tag("auto")
                         }
+                        .help("Choose whether Quern asks before recording a detected meeting or starts recording automatically.")
 
-                        Toggle("Zoom", isOn: $meetingDetectZoom)
-                        Toggle("Microsoft Teams", isOn: $meetingDetectTeams)
-                        Toggle("Google Meet (browser)", isOn: $meetingDetectMeet)
-                        Toggle("Webex", isOn: $meetingDetectWebex)
+                        Toggle("Zoom", isOn: $meetingDetectZoom).help("Detect meetings in the Zoom app.")
+                        Toggle("Microsoft Teams", isOn: $meetingDetectTeams).help("Detect meetings in Microsoft Teams.")
+                        Toggle("Google Meet (browser)", isOn: $meetingDetectMeet).help("Detect Google Meet sessions in a supported browser.")
+                        Toggle("Webex", isOn: $meetingDetectWebex).help("Detect meetings in Webex.")
                         Text(meetingPrompt.notificationStatus)
                             .font(.caption).foregroundStyle(.secondary)
                         HStack {

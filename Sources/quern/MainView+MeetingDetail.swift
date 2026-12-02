@@ -33,6 +33,8 @@ extension MainView {
                 .pickerStyle(.segmented)
                 .frame(width: 320)
 
+                HowItWorksHelp(title: selectedTab.capitalized, points: QuernHelpContent.page(selectedTab.capitalized))
+
                 Spacer()
 
                 Button { showsContextualChat.toggle() } label: {
@@ -273,7 +275,7 @@ extension MainView {
                     .padding(.vertical, 9)
                     .background(Color.purple.opacity(0.08))
                 }
-                MarkdownView(markdown: saved)
+                MarkdownView(markdown: saved, compact: true)
                     .frame(maxWidth: 860, alignment: .topLeading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }

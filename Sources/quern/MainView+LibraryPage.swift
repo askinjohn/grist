@@ -8,6 +8,7 @@ extension MainView {
                     .font(.headline)
                     .lineLimit(1)
                 Spacer(minLength: 4)
+                HowItWorksHelp(title: isSearching ? "Search" : libraryBrowserTitle, points: QuernHelpContent.page(isSearching ? "Library" : libraryBrowserTitle))
                 Menu {
                     Picker("Sort", selection: $librarySort) {
                         ForEach(LibrarySort.allCases, id: \.self) { Text($0.label).tag($0) }
