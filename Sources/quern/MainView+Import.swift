@@ -427,12 +427,18 @@ extension MainView {
 
         let t0 = Date()
         do {
+            let enhanceTranscript = await transcriptForEnhance(
+                transcriptSource,
+                meetingID: id,
+                shouldTranslate: usedTranscriptField && !m.isNoteType
+            )
             let result = try await ollama.enhance(
-                transcript: transcriptSource,
+                transcript: enhanceTranscript.text,
                 notes: notesSource,
                 template: templateName,
                 customPrompt: customPrompt,
-                model: model
+                model: model,
+                outputLanguage: enhanceTranscript.translated ? "English" : nil
             )
             let elapsed = Date().timeIntervalSince(t0)
             await MainActor.run {

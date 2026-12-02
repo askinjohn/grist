@@ -207,6 +207,30 @@ class WhisperTranscriber: @unchecked Sendable {
         return LiveTranscriptText.speechOnly(text)
     }
 
+    /// Translate a saved meeting's normalized audio for an English summary without replacing its transcript.
+    func translateSavedAudioForEnhance(meetingID: String) async -> String? {
+        let wavURL = AudioRecorder.shared.getMeetingFolder(meetingId: meetingID).appendingPathComponent("mono.wav")
+        guard FileManager.default.fileExists(atPath: wavURL.path),
+              let model = resolveMultilingualModelPath(),
+              let binary = resolveBinaryPath() else { return nil }
+
+        let txtURL = URL(fileURLWithPath: wavURL.path + ".txt")
+        try? FileManager.default.removeItem(at: txtURL)
+        defer { try? FileManager.default.removeItem(at: txtURL) }
+
+        let result = await runProcessCapturing(
+            executable: binary,
+            arguments: Self.transcriptionArguments(model: model, audio: wavURL.path, translateToEnglish: true)
+        )
+        guard result.exitCode == 0,
+              let translated = try? String(contentsOf: txtURL, encoding: .utf8) else {
+            QuernLog.log("[Whisper] translation for Enhance failed; retaining original transcript")
+            return nil
+        }
+        let text = translated.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     /// Extract a mono 16 kHz WAV window from a (possibly still-growing) recording file.
     func extractChunkWAV(
         from sourceURL: URL,
@@ -288,8 +312,24 @@ class WhisperTranscriber: @unchecked Sendable {
             .first { FileManager.default.fileExists(atPath: $0) }
     }
 
-    static func transcriptionArguments(model: String, audio: String) -> [String] {
-        ["-m", model, "-f", audio, "-l", "auto", "-nt", "-otxt"]
+    private func resolveMultilingualModelPath() -> String? {
+        if let configured = UserDefaults.standard.string(forKey: "whisperModelPath"),
+           !configured.isEmpty,
+           FileManager.default.fileExists(atPath: configured),
+           !URL(fileURLWithPath: configured).lastPathComponent.contains(".en.") {
+            return configured
+        }
+        let bundled = URL(fileURLWithPath: whisperDir)
+            .appendingPathComponent("models/ggml-base.bin")
+            .path
+        return FileManager.default.fileExists(atPath: bundled) ? bundled : nil
+    }
+
+    static func transcriptionArguments(model: String, audio: String, translateToEnglish: Bool = false) -> [String] {
+        var arguments = ["-m", model, "-f", audio, "-l", "auto"]
+        if translateToEnglish { arguments.append("-tr") }
+        arguments += ["-nt", "-otxt"]
+        return arguments
     }
 
     var isAvailable: Bool {

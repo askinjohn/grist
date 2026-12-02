@@ -6,6 +6,19 @@ import AVFoundation
 extension MainView {
     // MARK: - AI
 
+    func transcriptForEnhance(_ source: String, meetingID: String, shouldTranslate: Bool) async -> (text: String, translated: Bool) {
+        guard shouldTranslate, UserDefaults.standard.bool(forKey: "translateSpeechForEnhance") else {
+            return (source, false)
+        }
+        await MainActor.run { statusMessage = "Translating audio to English…" }
+        guard let translated = await WhisperTranscriber.shared.translateSavedAudioForEnhance(meetingID: meetingID) else {
+            QuernLog.log("[Enhance] audio translation unavailable; using original transcript")
+            await MainActor.run { statusMessage = "Translation unavailable · using original transcript" }
+            return (source, false)
+        }
+        return (translated, true)
+    }
+
     func runEnhance() {
         guard !isEnhancing else { return }
         guard let m = selectedMeeting else {
@@ -66,6 +79,7 @@ extension MainView {
         let customPrompt = customTemplates.first(where: { $0.name == templateName })?.prompt
         let applyTitle = m.isPlaceholderTitle
         let meetingId = m.id
+        let shouldTranslate = usedTranscriptField && !m.isNoteType
         QuernLog.log("[Enhance] calling Ollama template=\(templateName) customPrompt=\(customPrompt != nil) applyTitle=\(applyTitle)")
 
         // Free Ollama from RAG embeds while Enhance runs (large Attach files reindex heavily).
@@ -80,13 +94,19 @@ extension MainView {
                 }
             }
             do {
+                let enhanceTranscript = await transcriptForEnhance(
+                    transcriptSource,
+                    meetingID: meetingId,
+                    shouldTranslate: shouldTranslate
+                )
                 // Single model call (or map-reduce for long Attach / notes): TITLE + markdown
                 let result = try await ollama.enhance(
-                    transcript: transcriptSource,
+                    transcript: enhanceTranscript.text,
                     notes: notesSource,
                     template: templateName,
                     customPrompt: customPrompt,
                     model: model,
+                    outputLanguage: enhanceTranscript.translated ? "English" : nil,
                     onProgress: { msg in
                         Task { @MainActor in
                             statusMessage = msg
