@@ -560,6 +560,7 @@ class OllamaClient: @unchecked Sendable {
         template: String,
         customPrompt: String? = nil,
         model: String,
+        outputLanguage: String? = nil,
         onProgress: (@Sendable (String) -> Void)? = nil
     ) async throws -> EnhanceResult {
         QuernLog.log("[OllamaClient] enhance start model=\(model) rawTranscriptChars=\(transcript.count) rawNotesChars=\(notes.count) template=\(template)")
@@ -577,6 +578,7 @@ class OllamaClient: @unchecked Sendable {
                 sectionGuide: sectionGuide,
                 customPrompt: customPrompt,
                 model: model,
+                outputLanguage: outputLanguage,
                 onProgress: onProgress
             )
         }
@@ -594,6 +596,7 @@ class OllamaClient: @unchecked Sendable {
             sectionGuide: sectionGuide,
             customPrompt: customPrompt,
             model: model,
+            outputLanguage: outputLanguage,
             sourceLength: transcript.count,
             usedTruncation: transcript.count > Self.enhanceMaxTranscriptChars
         )
@@ -606,6 +609,7 @@ class OllamaClient: @unchecked Sendable {
         sectionGuide: String,
         customPrompt: String?,
         model: String,
+        outputLanguage: String?,
         onProgress: (@Sendable (String) -> Void)?
     ) async throws -> EnhanceResult {
         let chunks = Self.chunkTextForEnhance(transcript)
@@ -617,6 +621,7 @@ class OllamaClient: @unchecked Sendable {
             let prompt = """
             Summarize part \(i + 1) of \(chunks.count) of a long transcript into tight bullet points.
             Keep concrete facts, names, decisions, action items. No preamble. Max ~250 words.
+            \(outputLanguage.map { "Write in \($0)." } ?? "")
 
             Part \(i + 1)/\(chunks.count):
             \(chunk)
@@ -646,6 +651,7 @@ class OllamaClient: @unchecked Sendable {
             sectionGuide: sectionGuide,
             customPrompt: customPrompt,
             model: model,
+            outputLanguage: outputLanguage,
             sourceLength: transcript.count,
             usedTruncation: false,
             mapReduce: true
@@ -659,6 +665,7 @@ class OllamaClient: @unchecked Sendable {
         sectionGuide: String,
         customPrompt: String?,
         model: String,
+        outputLanguage: String?,
         sourceLength: Int,
         usedTruncation: Bool,
         mapReduce: Bool = false
@@ -679,6 +686,7 @@ class OllamaClient: @unchecked Sendable {
         - Do not invent the medium (e.g. do not call it a "Twitter thread" unless that text says so). If Notes mention YouTube, treat it as a video/podcast transcript.
         - No chatty preamble ("Thank you for sharing…"). Output only TITLE line + Markdown body.
         - \(lengthNote)
+        \(outputLanguage.map { "- Write the title and summary in \($0)." } ?? "")
         """
 
         let prompt: String
