@@ -156,7 +156,7 @@ class WhisperTranscriber: @unchecked Sendable {
 
         let whisperSuccess = await runProcess(
             executable: finalBinary,
-            arguments: ["-m", finalModel, "-f", wavURL.path, "-nt", "-otxt"]
+            arguments: Self.transcriptionArguments(model: finalModel, audio: wavURL.path)
         )
 
         guard whisperSuccess else {
@@ -194,7 +194,7 @@ class WhisperTranscriber: @unchecked Sendable {
         defer { try? FileManager.default.removeItem(at: txtURL) }
         let result = await runProcessCapturing(
             executable: binary,
-            arguments: ["-m", model, "-f", wavURL.path, "-nt", "-otxt"]
+            arguments: Self.transcriptionArguments(model: model, audio: wavURL.path)
         )
         guard result.exitCode == 0 else {
             throw LiveTranscriptionError.recognitionFailed(result.exitCode)
@@ -205,6 +205,30 @@ class WhisperTranscriber: @unchecked Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         return LiveTranscriptText.speechOnly(text)
+    }
+
+    /// Translate a saved meeting's normalized audio for an English summary without replacing its transcript.
+    func translateSavedAudioForEnhance(meetingID: String) async -> String? {
+        let wavURL = AudioRecorder.shared.getMeetingFolder(meetingId: meetingID).appendingPathComponent("mono.wav")
+        guard FileManager.default.fileExists(atPath: wavURL.path),
+              let model = resolveMultilingualModelPath(),
+              let binary = resolveBinaryPath() else { return nil }
+
+        let txtURL = URL(fileURLWithPath: wavURL.path + ".txt")
+        try? FileManager.default.removeItem(at: txtURL)
+        defer { try? FileManager.default.removeItem(at: txtURL) }
+
+        let result = await runProcessCapturing(
+            executable: binary,
+            arguments: Self.transcriptionArguments(model: model, audio: wavURL.path, translateToEnglish: true)
+        )
+        guard result.exitCode == 0,
+              let translated = try? String(contentsOf: txtURL, encoding: .utf8) else {
+            QuernLog.log("[Whisper] translation for Enhance failed; retaining original transcript")
+            return nil
+        }
+        let text = translated.trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     /// Extract a mono 16 kHz WAV window from a (possibly still-growing) recording file.
@@ -268,24 +292,44 @@ class WhisperTranscriber: @unchecked Sendable {
     func resolveModelPath() -> String? {
         var whisperModel = UserDefaults.standard.string(forKey: "whisperModelPath")
         if whisperModel == nil || whisperModel!.isEmpty || !FileManager.default.fileExists(atPath: whisperModel!) {
-            whisperModel = "\(whisperDir)/models/ggml-base.en.bin"
-            if !FileManager.default.fileExists(atPath: whisperModel!) {
-                whisperModel = "\(whisperDir)/models/ggml-base.bin"
-            }
+            whisperModel = Self.resolveBundledModel(in: "\(whisperDir)/models", preferFast: false)
         }
         guard let path = whisperModel, FileManager.default.fileExists(atPath: path) else { return nil }
         return path
     }
 
-    /// Prefer tiny/base.en for live speed.
+    /// Prefer the smallest multilingual model first for live speed and language coverage.
     func resolveFastModelPath() -> String? {
-        let candidates = [
-            "\(whisperDir)/models/ggml-tiny.en.bin",
-            "\(whisperDir)/models/ggml-tiny.bin",
-            "\(whisperDir)/models/ggml-base.en.bin",
-            "\(whisperDir)/models/ggml-base.bin",
-        ]
-        return candidates.first { FileManager.default.fileExists(atPath: $0) }
+        return Self.resolveBundledModel(in: "\(whisperDir)/models", preferFast: true)
+    }
+
+    /// Keep the app's default Whisper path multilingual for Tamil-English code-switching.
+    static func resolveBundledModel(in directory: String, preferFast: Bool) -> String? {
+        let names = preferFast
+            ? ["ggml-tiny.bin", "ggml-base.bin", "ggml-tiny.en.bin", "ggml-base.en.bin"]
+            : ["ggml-base.bin", "ggml-base.en.bin"]
+        return names.map { URL(fileURLWithPath: directory).appendingPathComponent($0).path }
+            .first { FileManager.default.fileExists(atPath: $0) }
+    }
+
+    private func resolveMultilingualModelPath() -> String? {
+        if let configured = UserDefaults.standard.string(forKey: "whisperModelPath"),
+           !configured.isEmpty,
+           FileManager.default.fileExists(atPath: configured),
+           !URL(fileURLWithPath: configured).lastPathComponent.contains(".en.") {
+            return configured
+        }
+        let bundled = URL(fileURLWithPath: whisperDir)
+            .appendingPathComponent("models/ggml-base.bin")
+            .path
+        return FileManager.default.fileExists(atPath: bundled) ? bundled : nil
+    }
+
+    static func transcriptionArguments(model: String, audio: String, translateToEnglish: Bool = false) -> [String] {
+        var arguments = ["-m", model, "-f", audio, "-l", "auto"]
+        if translateToEnglish { arguments.append("-tr") }
+        arguments += ["-nt", "-otxt"]
+        return arguments
     }
 
     var isAvailable: Bool {

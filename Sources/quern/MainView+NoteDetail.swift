@@ -9,7 +9,7 @@ extension MainView {
     @ViewBuilder
     var noteDetailView: some View {
         if let meeting = selectedMeeting {
-            contextualChatLayout(for: meeting) { noteDetailContent }
+            contextualChatLayout(for: meeting, content: noteDetailContent)
         } else {
             noteDetailContent
         }
@@ -18,7 +18,11 @@ extension MainView {
     @ViewBuilder
     var noteDetailContent: some View {
         VStack(spacing: 0) {
-            // Compact note chrome
+            if let m = selectedMeeting {
+                noteMetadataBar(for: m)
+            }
+            Divider()
+
             HStack(spacing: 12) {
                 Picker("", selection: $selectedTab) {
                     Text("Notes").tag("notes")
@@ -50,10 +54,6 @@ extension MainView {
             .padding(.vertical, 10)
             .background(.bar)
 
-            if let m = selectedMeeting {
-                noteMetadataBar(for: m)
-            }
-
             Divider()
 
             if selectedTab == "notes" {
@@ -63,8 +63,8 @@ extension MainView {
                     VStack(spacing: 0) {
                         summarySpeechBar(text: summary)
                         MarkdownView.summary(summary)
-                            .frame(maxWidth: 860)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .frame(maxWidth: 860, alignment: .topLeading)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
                 } else {
                     noteEmptyAIState
@@ -97,6 +97,11 @@ extension MainView {
         .onChange(of: selectedMeeting?.id) { _, _ in
             selectionChat = nil
             noteSelectedText = ""
+            if selectedMeeting?.isNoteType == true,
+               selectedTab == "summary",
+               selectedMeeting?.summary.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true {
+                selectedTab = "notes"
+            }
         }
     }
 
@@ -136,8 +141,8 @@ extension MainView {
                 if noteShowPreview { noteReadingView }
                 else { noteEditingView }
             }
-            .frame(maxWidth: 900)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: 900, alignment: .topLeading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .background(Color(NSColor.textBackgroundColor))
     }
@@ -146,11 +151,6 @@ extension MainView {
     var noteReadingView: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
-                Text(selectedMeeting?.title.isEmpty == false ? (selectedMeeting?.title ?? "") : "Untitled")
-                    .font(.system(size: 28, weight: .semibold))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
                 if let meeting = selectedMeeting {
                     let links = extractSourceURLs(from: meeting.manualNotes)
                     if !links.isEmpty {
@@ -180,18 +180,6 @@ extension MainView {
     @ViewBuilder
     var noteEditingView: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TextField("Note title", text: Binding(
-                get: { selectedMeeting?.title ?? "" },
-                set: { selectedMeeting?.title = $0; saveMeeting() }
-            ), axis: .vertical)
-            .font(.system(size: 26, weight: .bold, design: .default))
-            .textFieldStyle(.plain)
-            .lineLimit(1...4)
-            .padding(.horizontal, 28)
-            .padding(.top, 20)
-            .padding(.bottom, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
             if let m = selectedMeeting {
                 let links = extractSourceURLs(from: m.manualNotes)
                 if !links.isEmpty {
@@ -402,9 +390,16 @@ extension MainView {
 
     func noteMetadataBar(for meeting: Meeting) -> some View {
         VStack(alignment: .leading, spacing: 8) {
+            TextField("Untitled note", text: Binding(
+                get: { selectedMeeting?.title ?? "" },
+                set: { selectedMeeting?.title = $0; saveMeeting() }
+            ))
+            .font(.system(size: 26, weight: .semibold))
+            .textFieldStyle(.plain)
+            .accessibilityLabel("Note title")
             ItemMetadataView(meeting: meeting)
             MeetingAudioPlayer(meetingID: meeting.id)
         }
-        .padding(.horizontal, 24).padding(.vertical, 10)
+        .padding(.horizontal, 24).padding(.vertical, 16)
     }
 }

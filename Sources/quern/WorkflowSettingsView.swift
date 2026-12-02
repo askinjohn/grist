@@ -6,6 +6,7 @@ struct WorkflowSettingsView: View {
     @StateObject private var launchAtLogin = LaunchAtLogin()
     @AppStorage("autoEnhance") private var autoEnhance = true
     @AppStorage("autoExtractTasks") private var autoExtractTasks = true
+    @AppStorage("translateSpeechForEnhance") private var translateSpeechForEnhance = false
     @AppStorage("liveTranscriptionEnabled") private var liveTranscriptionEnabled = true
     @AppStorage("finalTranscriptEngine") private var finalTranscriptEngine = "whisper"
     @State private var preparingSpeechModels = false
@@ -43,12 +44,12 @@ struct WorkflowSettingsView: View {
                 // Section 1: Workflow
                 VStack(alignment: .leading, spacing: 12) {
                     Picker("Final transcript", selection: $finalTranscriptEngine) {
-                        Text("Whisper").tag("whisper")
+                        Text("Whisper · multilingual").tag("whisper")
                         Text("FluidAudio · speaker labels (preview)").tag("fluidAudio")
                     }
                     .help("Choose the engine for the final transcript after you stop recording. Live captions continue to use Whisper.")
                     if finalTranscriptEngine == "fluidAudio" {
-                        Text("Runs locally after Stop. Live captions use Whisper.")
+                        Text("Adds anonymous speaker labels. Parakeet v3 supports 25 European languages, not Tamil; live captions use Whisper.")
                             .font(.caption).foregroundStyle(.secondary)
                         if speechModelsDownloaded {
                             Label("Models downloaded", systemImage: "checkmark.circle.fill")
@@ -67,6 +68,9 @@ struct WorkflowSettingsView: View {
                             }.disabled(preparingSpeechModels)
                         }
                         if !speechModelStatus.isEmpty { Text(speechModelStatus).font(.caption).textSelection(.enabled) }
+                    } else {
+                        Text("Uses multilingual Whisper with automatic language detection for mixed-language meetings; speaker labels are unavailable.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
                 .task(id: finalTranscriptEngine) {
@@ -78,6 +82,12 @@ struct WorkflowSettingsView: View {
                         .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(.secondary)
                         .textCase(.uppercase)
+
+                    settingsToggleRow(
+                        title: "Translate speech to English for Enhance",
+                        subtitle: "Whisper translates saved audio for summaries. Original transcript stays unchanged; adds a processing pass.",
+                        isOn: $translateSpeechForEnhance
+                    )
 
                     settingsToggleRow(
                         title: "Summarize meetings automatically",

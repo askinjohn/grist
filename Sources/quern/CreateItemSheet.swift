@@ -83,7 +83,8 @@ struct CreateItemSheet: View {
                                     Text("Unfiled").tag("")
                                     ForEach(folders.sorted(), id: \.self) { Text($0).tag($0) }
                                 }
-                                .labelsHidden().frame(maxWidth: .infinity)
+                                .labelsHidden()
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 Button {
                                     isCreatingNewFolder = true
                                     focusedField = .folder
