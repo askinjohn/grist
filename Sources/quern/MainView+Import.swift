@@ -382,7 +382,7 @@ extension MainView {
 
     /// Run enhance for a specific note (used by multi-URL import).
     func enhanceMeetingById(_ id: String) async {
-        guard var m = await MainActor.run(body: { db.getMeeting(id: id) ?? meetings.first(where: { $0.id == id }) }) else {
+        guard let m = await MainActor.run(body: { db.getMeeting(id: id) ?? meetings.first(where: { $0.id == id }) }) else {
             QuernLog.log("[Enhance] byId abort: meeting \(id) not found")
             return
         }
@@ -411,7 +411,6 @@ extension MainView {
         let customPrompt = await MainActor.run {
             customTemplates.first(where: { $0.name == m.template || $0.name == templateName })?.prompt
         }
-        let applyTitle = m.isPlaceholderTitle
         let existingSummaryLen = m.summary.trimmingCharacters(in: .whitespacesAndNewlines).count
 
         QuernLog.log("[Enhance] byId start id=\(id) title=\(m.title.prefix(60))")
@@ -427,35 +426,21 @@ extension MainView {
 
         let t0 = Date()
         do {
-            let enhanceTranscript = await transcriptForEnhance(
-                transcriptSource,
-                meetingID: id,
-                shouldTranslate: usedTranscriptField && !m.isNoteType
+            let request = MeetingEnhanceService.Request(
+                meeting: m, template: templateName, customPrompt: customPrompt, model: model,
+                translateAudio: UserDefaults.standard.bool(forKey: "translateSpeechForEnhance")
             )
-            let result = try await ollama.enhance(
-                transcript: enhanceTranscript.text,
-                notes: notesSource,
-                template: templateName,
-                customPrompt: customPrompt,
-                model: model,
-                outputLanguage: enhanceTranscript.translated ? "English" : nil
-            )
+            let updated = try await MeetingEnhanceService.shared.enhance(request)
             let elapsed = Date().timeIntervalSince(t0)
             await MainActor.run {
-                m.summary = result.summary
-                if applyTitle, let title = result.title, !title.isEmpty, m.isPlaceholderTitle {
-                    m.title = title
-                }
-                db.saveMeeting(m)
-                RAGEngine.shared.indexMeetingNow(m)
                 if let idx = meetings.firstIndex(where: { $0.id == id }) {
-                    meetings[idx] = m
+                    meetings[idx] = updated
                 }
                 if selectedMeeting?.id == id {
-                    selectedMeeting = m
+                    selectedMeeting = updated
                     statusMessage = "Done"
                 }
-                QuernLog.log("[Enhance] byId done id=\(id) \(String(format: "%.1f", elapsed))s newSummaryChars=\(result.summary.count) title=\(result.title ?? "(none)")")
+                QuernLog.log("[Enhance] byId done id=\(id) \(String(format: "%.1f", elapsed))s newSummaryChars=\(updated.summary.count) ")
             }
         } catch {
             let elapsed = Date().timeIntervalSince(t0)

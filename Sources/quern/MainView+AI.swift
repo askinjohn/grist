@@ -6,19 +6,6 @@ import AVFoundation
 extension MainView {
     // MARK: - AI
 
-    func transcriptForEnhance(_ source: String, meetingID: String, shouldTranslate: Bool) async -> (text: String, translated: Bool) {
-        guard shouldTranslate, UserDefaults.standard.bool(forKey: "translateSpeechForEnhance") else {
-            return (source, false)
-        }
-        await MainActor.run { statusMessage = "Translating audio to English…" }
-        guard let translated = await WhisperTranscriber.shared.translateSavedAudioForEnhance(meetingID: meetingID) else {
-            QuernLog.log("[Enhance] audio translation unavailable; using original transcript")
-            await MainActor.run { statusMessage = "Translation unavailable · using original transcript" }
-            return (source, false)
-        }
-        return (translated, true)
-    }
-
     func runEnhance() {
         guard !isEnhancing else { return }
         guard let m = selectedMeeting else {
@@ -77,56 +64,27 @@ extension MainView {
         let requestedTemplate = m.isNoteType ? selectedTemplate : m.template
         let templateName = (requestedTemplate == "Note" || requestedTemplate.isEmpty) ? "Standard Summary" : requestedTemplate
         let customPrompt = customTemplates.first(where: { $0.name == templateName })?.prompt
-        let applyTitle = m.isPlaceholderTitle
+        let request = MeetingEnhanceService.Request(
+            meeting: m, template: templateName, customPrompt: customPrompt, model: model,
+            translateAudio: UserDefaults.standard.bool(forKey: "translateSpeechForEnhance")
+        )
         let meetingId = m.id
-        let shouldTranslate = usedTranscriptField && !m.isNoteType
-        QuernLog.log("[Enhance] calling Ollama template=\(templateName) customPrompt=\(customPrompt != nil) applyTitle=\(applyTitle)")
-
-        // Free Ollama from RAG embeds while Enhance runs (large Attach files reindex heavily).
-        RAGEngine.shared.pauseIndexingForEnhance()
 
         Task {
             let t0 = Date()
             defer {
                 Task { @MainActor in
                     isEnhancing = false
-                    RAGEngine.shared.resumeIndexingAfterEnhance()
                 }
             }
             do {
-                let enhanceTranscript = await transcriptForEnhance(
-                    transcriptSource,
-                    meetingID: meetingId,
-                    shouldTranslate: shouldTranslate
-                )
-                // Single model call (or map-reduce for long Attach / notes): TITLE + markdown
-                let result = try await ollama.enhance(
-                    transcript: enhanceTranscript.text,
-                    notes: notesSource,
-                    template: templateName,
-                    customPrompt: customPrompt,
-                    model: model,
-                    outputLanguage: enhanceTranscript.translated ? "English" : nil,
-                    onProgress: { msg in
-                        Task { @MainActor in
-                            statusMessage = msg
-                        }
-                    }
-                )
+                let updated = try await MeetingEnhanceService.shared.enhance(request, onProgress: { msg in
+                    Task { @MainActor in statusMessage = msg }
+                })
                 let elapsed = Date().timeIntervalSince(t0)
                 await MainActor.run {
-                    guard let updated = db.modifyMeeting(id: meetingId, { current in
-                        current.summary = result.summary
-                        if applyTitle, let title = result.title, !title.isEmpty, current.isPlaceholderTitle {
-                            current.title = title
-                        }
-                    }) else {
-                        statusMessage = "Could not save summary; item may have been deleted"
-                        return
-                    }
                     if selectedMeeting?.id == meetingId { selectedMeeting = updated }
                     if let index = meetings.firstIndex(where: { $0.id == meetingId }) { meetings[index] = updated }
-                    RAGEngine.shared.indexMeetingNow(updated)
                     if autoExtractTasks {
                         extractTasks(from: updated)
                     }
@@ -159,7 +117,7 @@ extension MainView {
                     }
                     if selectedMeeting?.id == meetingId { selectedTab = "summary" }
                     QuernLog.log("[Enhance] done id=\(meetingId) \(String(format: "%.1f", elapsed))s model=\(model)")
-                    QuernLog.log("[Enhance] summaryChars=\(result.summary.count)")
+                    QuernLog.log("[Enhance] summaryChars=\(updated.summary.count)")
                 }
             } catch {
                 let elapsed = Date().timeIntervalSince(t0)
