@@ -159,6 +159,22 @@ class OllamaClient: @unchecked Sendable {
     }
     struct OllamaResponse: Decodable {
         let response: String
+        let totalDuration: Int64?
+        let loadDuration: Int64?
+        let promptEvalCount: Int?
+        let promptEvalDuration: Int64?
+        let evalCount: Int?
+        let evalDuration: Int64?
+
+        enum CodingKeys: String, CodingKey {
+            case response
+            case totalDuration = "total_duration"
+            case loadDuration = "load_duration"
+            case promptEvalCount = "prompt_eval_count"
+            case promptEvalDuration = "prompt_eval_duration"
+            case evalCount = "eval_count"
+            case evalDuration = "eval_duration"
+        }
     }
     struct OllamaChatRequest: Encodable {
         let model: String
@@ -393,7 +409,7 @@ class OllamaClient: @unchecked Sendable {
             request.httpBody = try JSONEncoder().encode(payload)
             request.timeoutInterval = timeout
             let t0 = Date()
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await perform(request, timeout: timeout)
             let elapsed = Date().timeIntervalSince(t0)
             guard let httpResponse = response as? HTTPURLResponse else {
                 QuernLog.log("[OllamaClient] generate FAILED no HTTP response after \(String(format: "%.1f", elapsed))s")
@@ -404,8 +420,9 @@ class OllamaClient: @unchecked Sendable {
                 QuernLog.log("[OllamaClient] generate FAILED HTTP \(httpResponse.statusCode) after \(String(format: "%.1f", elapsed))s model=\(useModel)")
                 throw NSError(domain: "OllamaClient", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "Ollama HTTP \(httpResponse.statusCode) for model \(useModel). \(body)"])
             }
-            let text = try JSONDecoder().decode(OllamaResponse.self, from: data).response.trimmingCharacters(in: .whitespacesAndNewlines)
-            QuernLog.log("[OllamaClient] generate OK \(String(format: "%.1f", elapsed))s model=\(useModel) responseChars=\(text.count)")
+            let result = try JSONDecoder().decode(OllamaResponse.self, from: data)
+            let text = result.response.trimmingCharacters(in: .whitespacesAndNewlines)
+            logOllamaMetrics(result, wallSeconds: elapsed, model: useModel, responseChars: text.count)
             return text
         } else {
             let url = URL(string: "\(ep.backend.baseURL)/chat/completions")!
@@ -421,7 +438,7 @@ class OllamaClient: @unchecked Sendable {
             request.httpBody = try JSONEncoder().encode(payload)
             request.timeoutInterval = timeout
             let t0 = Date()
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await perform(request, timeout: timeout)
             let elapsed = Date().timeIntervalSince(t0)
             guard let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 else {
                 let code = (response as? HTTPURLResponse)?.statusCode ?? -1
@@ -433,6 +450,47 @@ class OllamaClient: @unchecked Sendable {
             QuernLog.log("[OllamaClient] generate OpenAI OK \(String(format: "%.1f", elapsed))s responseChars=\(text.count)")
             return text
         }
+    }
+
+    /// URLRequest.timeoutInterval is an idle-data timeout. The resource timeout adds a
+    /// wall-clock ceiling so a stalled local inference cannot leave Enhance waiting indefinitely.
+    private func perform(_ request: URLRequest, timeout: TimeInterval) async throws -> (Data, URLResponse) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = timeout
+        configuration.timeoutIntervalForResource = timeout
+        let session = URLSession(configuration: configuration)
+        defer { session.finishTasksAndInvalidate() }
+
+        do {
+            return try await session.data(for: request)
+        } catch let error as URLError where error.code == .timedOut {
+            QuernLog.log("[OllamaClient] request timed out after \(Int(timeout))s")
+            throw NSError(
+                domain: "OllamaClient",
+                code: URLError.timedOut.rawValue,
+                userInfo: [NSLocalizedDescriptionKey: "Local AI took longer than \(Int(timeout)) seconds. Try again or choose a faster model."]
+            )
+        }
+    }
+
+    private func logOllamaMetrics(_ result: OllamaResponse, wallSeconds: TimeInterval, model: String, responseChars: Int) {
+        func seconds(_ nanoseconds: Int64?) -> String {
+            guard let nanoseconds else { return "n/a" }
+            return String(format: "%.2f", Double(nanoseconds) / 1_000_000_000)
+        }
+        let tokensPerSecond: String
+        if let count = result.evalCount, let duration = result.evalDuration, duration > 0 {
+            tokensPerSecond = String(format: "%.1f", Double(count) / (Double(duration) / 1_000_000_000))
+        } else {
+            tokensPerSecond = "n/a"
+        }
+        QuernLog.log(
+            "[OllamaClient] generate OK wall=\(String(format: "%.1f", wallSeconds))s " +
+            "server=\(seconds(result.totalDuration))s load=\(seconds(result.loadDuration))s " +
+            "prompt=\(result.promptEvalCount.map(String.init) ?? "n/a") tokens/\(seconds(result.promptEvalDuration))s " +
+            "output=\(result.evalCount.map(String.init) ?? "n/a") tokens/\(seconds(result.evalDuration))s " +
+            "rate=\(tokensPerSecond) tok/s model=\(model) responseChars=\(responseChars)"
+        )
     }
 
     /// Soft cap for a *single* enhance call. Local Ollama often runs with ~4k–8k context;
@@ -518,6 +576,9 @@ class OllamaClient: @unchecked Sendable {
     private static let enhanceChunkChars = 8_000
     /// Above this, enhance map-reduces instead of one giant prompt (Attach file / long notes).
     private static let enhanceMapReduceThreshold = 12_000
+    /// A slow local model must not make a long-summary run wait indefinitely.
+    private static let enhanceMapReduceMaxSeconds: TimeInterval = 360
+    private static let enhanceMapReduceCallMaxSeconds: TimeInterval = 120
 
     private static func sectionGuide(for template: String) -> String {
         switch template {
@@ -526,13 +587,23 @@ class OllamaClient: @unchecked Sendable {
         case "Sales Call":
             return "Sections: ## Context, ## Needs, ## Objections, ## Next steps"
         case "Action Items Focus":
-            return "Sections: ## Decisions, ## Action items (owner if named), ## Open questions"
+            return "Sections: ## Decisions, ## Action items, ## Open questions. Write `None identified in transcript` when no explicit decisions or actions were stated."
         case "Note":
             return "Sections: ## Summary, ## Key points, ## Action items (if any)"
         default:
-            return "Sections: ## Summary, ## Key points, ## Decisions, ## Action items, ## Open questions"
+            return "Sections: ## Summary, ## Key points, ## Decisions, ## Action items, ## Open questions. Write `None identified in transcript` when no explicit decisions or actions were stated."
         }
     }
+
+    private static let summaryEvidenceRules = """
+    Evidence rules:
+    - Keep a speaker's opinion, proposal, question, or disagreement separate from an explicit group decision.
+    - A decision requires clear agreement or an explicit statement that it was decided. Do not promote a suggestion or future possibility into a decision.
+    - An action item must be an explicit next step assigned or requested in the source. Group homework counts. A topic, example, or open question is not an action.
+    - Include a person or deadline only when the source clearly states it. Never infer a person's name from an anonymous speaker label.
+    - If the source does not clearly state a decision or action, write `None identified in transcript`.
+    - Correct transcription errors only when the intended word is unmistakable. Preserve uncertain names and technical terms as spoken, or mark them `[unclear]`.
+    """
 
     /// Split long text into overlapping windows for map-reduce enhance.
     static func chunkTextForEnhance(_ text: String, chunkSize: Int = enhanceChunkChars) -> [String] {
@@ -614,19 +685,30 @@ class OllamaClient: @unchecked Sendable {
     ) async throws -> EnhanceResult {
         let chunks = Self.chunkTextForEnhance(transcript)
         QuernLog.log("[OllamaClient] enhance map: \(chunks.count) chunks")
+        let deadline = Date().addingTimeInterval(Self.enhanceMapReduceMaxSeconds)
         onProgress?("Enhancing chunk 1/\(chunks.count)…")
         var partials: [String] = []
         for (i, chunk) in chunks.enumerated() {
             onProgress?("Enhancing chunk \(i + 1)/\(chunks.count)…")
+            let remaining = deadline.timeIntervalSinceNow
+            guard remaining > 0 else { throw Self.enhanceDeadlineError() }
             let prompt = """
-            Summarize part \(i + 1) of \(chunks.count) of a long transcript into tight bullet points.
-            Keep concrete facts, names, decisions, action items. No preamble. Max ~250 words.
+            Extract concise notes from part \(i + 1) of \(chunks.count) of a meeting transcript.
+            Preserve the difference between discussion, explicit agreement, assigned follow-up, and open question.
+            For every explicit decision or action, include its timestamp and speaker exactly as shown in the transcript.
+            Never turn a proposal, example, or question into a decision or action. Keep uncertain names and technical terms marked [unclear].
+            No preamble. Max ~220 words.
             \(outputLanguage.map { "Write in \($0)." } ?? "")
 
             Part \(i + 1)/\(chunks.count):
             \(chunk)
             """
-            let partial = try await generateText(prompt: prompt, model: model, role: .enhance, timeout: 150)
+            let partial = try await generateText(
+                prompt: prompt,
+                model: model,
+                role: .enhance,
+                timeout: min(Self.enhanceMapReduceCallMaxSeconds, remaining)
+            )
             partials.append("### Part \(i + 1)\n\(partial)")
             QuernLog.log("[OllamaClient] enhance map chunk \(i + 1)/\(chunks.count) → \(partial.count) chars")
         }
@@ -644,6 +726,8 @@ class OllamaClient: @unchecked Sendable {
         SOURCE NOTES / LINKS:
         \(notesLine)
         """
+        let remaining = deadline.timeIntervalSinceNow
+        guard remaining > 0 else { throw Self.enhanceDeadlineError() }
         return try await enhanceSinglePass(
             body: reduceBody,
             notes: "",
@@ -654,7 +738,16 @@ class OllamaClient: @unchecked Sendable {
             outputLanguage: outputLanguage,
             sourceLength: transcript.count,
             usedTruncation: false,
-            mapReduce: true
+            mapReduce: true,
+            requestTimeout: remaining
+        )
+    }
+
+    private static func enhanceDeadlineError() -> NSError {
+        NSError(
+            domain: "OllamaClient",
+            code: URLError.timedOut.rawValue,
+            userInfo: [NSLocalizedDescriptionKey: "Enhancing this long transcript exceeded the 6-minute limit. Try again or choose a faster model."]
         )
     }
 
@@ -668,7 +761,8 @@ class OllamaClient: @unchecked Sendable {
         outputLanguage: String?,
         sourceLength: Int,
         usedTruncation: Bool,
-        mapReduce: Bool = false
+        mapReduce: Bool = false,
+        requestTimeout: TimeInterval? = nil
     ) async throws -> EnhanceResult {
         let lengthNote: String = {
             if mapReduce {
@@ -685,6 +779,7 @@ class OllamaClient: @unchecked Sendable {
         - Summarize ONLY the provided text. Do not invent a different topic, book, or talk.
         - Do not invent the medium (e.g. do not call it a "Twitter thread" unless that text says so). If Notes mention YouTube, treat it as a video/podcast transcript.
         - No chatty preamble ("Thank you for sharing…"). Output only TITLE line + Markdown body.
+        \(Self.summaryEvidenceRules)
         - \(lengthNote)
         \(outputLanguage.map { "- Write the title and summary in \($0)." } ?? "")
         """
@@ -713,7 +808,7 @@ class OllamaClient: @unchecked Sendable {
             Blank line, then body using:
             \(sectionGuide)
             Style hint: \(template)
-            Fix obvious transcript typos. Do not invent facts. Output only TITLE line + Markdown body.
+            Do not guess at unclear transcript words. Output only TITLE line + Markdown body.
 
             \(grounding)
 
@@ -727,7 +822,8 @@ class OllamaClient: @unchecked Sendable {
 
         QuernLog.log("[OllamaClient] enhance promptChars=\(prompt.count) mapReduce=\(mapReduce)")
         // Final reduce / single-pass: allow longer when the prompt is still large.
-        let timeout: TimeInterval = prompt.count > 16_000 ? 240 : 180
+        let defaultTimeout: TimeInterval = prompt.count > 16_000 ? 240 : 180
+        let timeout = min(requestTimeout ?? defaultTimeout, defaultTimeout)
         let raw = try await generateText(prompt: prompt, model: model, role: .enhance, timeout: timeout)
         let parsed = Self.parseEnhanceOutput(raw)
         QuernLog.log("[OllamaClient] enhance summaryChars=\(parsed.summary.count)")
